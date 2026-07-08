@@ -1,0 +1,2205 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>수조별 통합 실시간 클라우드 재고 관리 시스템</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (Inter & Noto Sans KR) -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body {
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+            background-color: #f1f5f9;
+        }
+        /* Chrome, Safari, Edge, Opera에서 숫자 입력창 화살표 숨기기 */
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        /* Firefox에서 숫자 입력창 화살표 숨기기 */
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+        
+        /* 저장 완료 녹색 표시등 애니메이션 */
+        @keyframes pulse-green {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.3); opacity: 0.5; }
+        }
+        .pulse-dot {
+            animation: pulse-green 2s infinite;
+        }
+
+        /* 테이블 수평 스크롤 커스터마이징 */
+        .custom-scrollbar::-webkit-scrollbar {
+            height: 12px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #e2e8f0;
+            border-radius: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 8px;
+            border: 2px solid #e2e8f0;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* 좌측 첫번째 규격 열을 가로 스크롤 시 고정하기 위한 끈끈이 스타일 */
+        .sticky-left {
+            position: sticky;
+            left: 0;
+            z-index: 10;
+            box-shadow: 4px 0 8px -4px rgba(0, 0, 0, 0.15);
+        }
+
+        /* 셀 안의 인풋 포커스 시 부모 td에 세련된 아웃라인 강조 표시 */
+        td:focus-within {
+            outline: 2px solid #4f46e5;
+            outline-offset: -2px;
+            background-color: #f8fafc !important;
+        }
+
+        /* 검색어 불일치 시 열 투명도 조절로 강조 극대화 */
+        .dimmed-column {
+            opacity: 0.25;
+            transition: opacity 0.2s ease-in-out;
+        }
+
+        /* 프린트 스타일 고도화 */
+        @media print {
+            body {
+                background-color: #ffffff;
+                font-size: 10px;
+                padding-bottom: 0;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-container {
+                width: 100% !important;
+                max-width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                box-shadow: none !important;
+                border: none !important;
+            }
+            .table-container {
+                overflow: visible !important;
+            }
+            table {
+                page-break-inside: avoid;
+            }
+            .sticky-left {
+                position: static !important;
+                box-shadow: none !important;
+            }
+            .dimmed-column {
+                opacity: 1 !important;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col pb-16">
+
+    <header class="bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-900 text-white shadow-lg no-print">
+        <div class="max-w-[1600px] mx-auto px-4 py-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-blue-500/20 p-2.5 rounded-xl border border-blue-400/30">
+                    <i class="fa-solid fa-cloud-arrow-up text-2xl text-blue-300"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight flex items-center gap-2">
+                        스마트 4색 통합 수조 실시간 재고 관리 시스템
+                    </h1>
+                    <div class="flex items-center gap-2 mt-0.5 flex-wrap">
+                        <p class="text-xs text-blue-300">1바구니 = 10kg 연동 · 1,000kg 이상 t(톤) 자동 단위 절상 필터 탑재</p>
+                        <span id="sync-status-indicator" class="text-[10px] text-slate-400 bg-slate-200/20 px-2 py-0.5 rounded-full border border-slate-300/45 flex items-center gap-1 font-semibold transition-all duration-150">
+                            <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> 로컬 오프라인 모드
+                        </span>
+                    </div>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+                <!-- 작업 히스토리 도구 -->
+                <div class="bg-slate-850 p-1 rounded-lg flex items-center border border-slate-700/40 gap-1 mr-1">
+                    <button onclick="undo()" id="btn-undo" disabled class="bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:hover:bg-slate-800 text-white p-2 rounded text-xs font-semibold transition-all" title="실행 취소 (Ctrl + Z)">
+                        <i class="fa-solid fa-arrow-rotate-left"></i>
+                    </button>
+                    <button onclick="redo()" id="btn-redo" disabled class="bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:hover:bg-slate-800 text-white p-2 rounded text-xs font-semibold transition-all" title="다시 실행 (Ctrl + Y)">
+                        <i class="fa-solid fa-arrow-rotate-right"></i>
+                    </button>
+                </div>
+
+                <!-- 백업 시스템 -->
+                <div class="bg-indigo-950/40 p-1 rounded-lg flex items-center border border-indigo-500/20 gap-1 mr-1">
+                    <button onclick="forceManualSave()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded text-xs font-bold transition-all flex items-center gap-1.5 shadow" title="현재 상태를 즉시 클라우드에 강제 전송합니다.">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> 강제 동기화
+                    </button>
+                    <button onclick="exportBackupJSON()" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded text-xs font-bold transition-all flex items-center gap-1.5 shadow" title="현재 상태를 영구 저장용 백업 파일로 다운로드합니다.">
+                        <i class="fa-solid fa-file-arrow-down"></i> 파일 백업
+                    </button>
+                    <button onclick="triggerImportJSON()" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-1.5 rounded text-xs font-bold transition-all flex items-center gap-1.5 shadow" title="소장해둔 백업 파일을 업로드하여 기존 데이터를 대체합니다.">
+                        <i class="fa-solid fa-folder-open"></i> 백업 복구
+                    </button>
+                    <input type="file" id="importFile" class="hidden" accept=".json" onchange="importBackupJSON(event)">
+                </div>
+
+                <button onclick="exportAllToCSV()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-sm font-semibold transition-all duration-200 flex items-center gap-1.5 shadow-sm hover:shadow-md">
+                    <i class="fa-solid fa-file-csv"></i> 전체 CSV 저장
+                </button>
+                <button onclick="window.print()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-lg text-sm font-semibold transition-all duration-200 flex items-center gap-1.5 shadow-sm hover:shadow-md">
+                    <i class="fa-solid fa-print"></i> 인쇄 / PDF 다운로드
+                </button>
+                <button onclick="openConfirmModal('reset')" class="bg-rose-600 hover:bg-rose-500 text-white px-3.5 py-2 rounded-lg text-sm font-semibold transition-all duration-200 flex items-center gap-1.5 shadow-sm hover:shadow-md">
+                    <i class="fa-solid fa-rotate-left"></i> 원본 초기화
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 상단 탭 탐색기 (Tab Navigation) -->
+    <div class="max-w-[1600px] mx-auto w-full px-4 sm:px-6 lg:px-8 mt-4 no-print">
+        <div class="flex border-b border-slate-200 gap-1">
+            <button id="tab-btn-master" onclick="switchTab('master')" class="py-2.5 px-6 font-bold text-sm border-b-2 border-indigo-600 text-indigo-600 transition-all flex items-center gap-2">
+                <i class="fa-solid fa-table-list"></i> 통합 마스터 장부
+            </button>
+            <button id="tab-btn-vessels" onclick="switchTab('vessels')" class="py-2.5 px-6 font-bold text-sm border-b-2 border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 transition-all flex items-center gap-2">
+                <i class="fa-solid fa-cubes"></i> 수조별 통합 재고 현황
+            </button>
+        </div>
+    </div>
+
+    <!-- 메인 대시보드 프레임 -->
+    <main class="flex-grow max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 mt-4 flex flex-col gap-6">
+        
+        <!-- 대시보드 수치 위젯 요약 영역 -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 no-print">
+            <!-- 1. 누적 통합 현황 -->
+            <div class="bg-gradient-to-br from-indigo-900 via-indigo-950 to-slate-900 rounded-xl shadow-md p-5 text-white flex flex-col justify-between border border-indigo-700/30">
+                <div class="flex justify-between items-center">
+                    <span class="text-xs font-bold uppercase tracking-wider text-indigo-200">클라우드 통합 총 재고</span>
+                    <i class="fa-solid fa-warehouse text-xl text-white/50"></i>
+                </div>
+                <div class="mt-4">
+                    <span class="text-2xl font-extrabold tracking-tight" id="stat-grand-total">0</span> <span class="text-xs text-indigo-200">바구니</span>
+                    <div class="text-sm font-semibold text-emerald-300 mt-1" id="stat-grand-weight">0 kg</div>
+                    <div class="grid grid-cols-2 gap-x-2 gap-y-1 mt-3 text-[10px] text-white/80 border-t border-white/15 pt-2">
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-circle text-slate-300 text-[6px]"></i> 일반: <strong id="stat-grand-black">0</strong></span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-circle text-rose-400 text-[6px]"></i> 빨강: <strong id="stat-grand-red">0</strong></span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-circle text-blue-400 text-[6px]"></i> 파랑: <strong id="stat-grand-blue">0</strong></span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-circle text-amber-400 text-[6px]"></i> 노랑: <strong id="stat-grand-yellow">0</strong></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. 5월 현황 미니 카드 -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+                <div class="flex justify-between items-center text-slate-500">
+                    <span class="text-xs font-bold text-blue-900">5월 실시간 재고 (1.png)</span>
+                    <span id="stat-m5-count" class="px-2 py-0.5 bg-blue-50 text-blue-700 text-[10px] font-bold rounded-full">3개 수조</span>
+                </div>
+                <div class="mt-3">
+                    <span class="text-xl font-extrabold text-slate-900" id="stat-m5-total">0</span> <span class="text-xs text-slate-500 font-medium">바구니</span>
+                    <div class="text-xs font-bold text-slate-600 mt-0.5" id="stat-m5-weight">0 kg</div>
+                    <div class="grid grid-cols-2 gap-x-2 gap-y-1 mt-2.5 text-[10px] text-slate-500 border-t border-slate-100 pt-2">
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-circle text-slate-700 text-[6px]"></i> 일반: <strong class="text-slate-800" id="stat-m5-black">0</strong></span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-circle text-rose-500 text-[6px]"></i> 빨강: <strong class="text-rose-600" id="stat-m5-red">0</strong></span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-circle text-blue-600 text-[6px]"></i> 파랑: <strong class="text-blue-600" id="stat-m5-blue">0</strong></span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-circle text-amber-500 text-[6px]"></i> 노랑: <strong class="text-amber-600" id="stat-m5-yellow">0</strong></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. 6월 현황 미니 카드 -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+                <div class="flex justify-between items-center text-slate-500">
+                    <span class="text-xs font-bold text-emerald-950">6월 실시간 재고 (2.png)</span>
+                    <span id="stat-m6-count" class="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-[10px] font-bold rounded-full">17개 수조</span>
+                </div>
+                <div class="mt-3">
+                    <span class="text-xl font-extrabold text-slate-900" id="stat-m6-total">0</span> <span class="text-xs text-slate-500 font-medium">바구니</span>
+                    <div class="text-xs font-bold text-slate-600 mt-0.5" id="stat-m6-weight">0 kg</div>
+                    <div class="grid grid-cols-2 gap-x-2 gap-y-1 mt-2.5 text-[10px] text-slate-500 border-t border-slate-100 pt-2">
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-circle text-slate-700 text-[6px]"></i> 일반: <strong class="text-slate-800" id="stat-m6-black">0</strong></span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-circle text-rose-500 text-[6px]"></i> 빨강: <strong class="text-rose-600" id="stat-m6-red">0</strong></span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-circle text-blue-600 text-[6px]"></i> 파랑: <strong class="text-blue-600" id="stat-m6-blue">0</strong></span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-circle text-amber-500 text-[6px]"></i> 노랑: <strong class="text-amber-600" id="stat-m6-yellow">0</strong></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. 7월 현황 미니 카드 -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+                <div class="flex justify-between items-center text-slate-500">
+                    <span class="text-xs font-bold text-indigo-950">7월 실시간 재고 (3.png)</span>
+                    <span id="stat-m7-count" class="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-[10px] font-bold rounded-full">4개 수조</span>
+                </div>
+                <div class="mt-3">
+                    <span class="text-xl font-extrabold text-slate-900" id="stat-m7-total">0</span> <span class="text-xs text-slate-500 font-medium">바구니</span>
+                    <div class="text-xs font-bold text-slate-600 mt-0.5" id="stat-m7-weight">0 kg</div>
+                    <div class="grid grid-cols-2 gap-x-2 gap-y-1 mt-2.5 text-[10px] text-slate-500 border-t border-slate-100 pt-2">
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-circle text-slate-700 text-[6px]"></i> 일반: <strong class="text-slate-800" id="stat-m7-black">0</strong></span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-circle text-rose-500 text-[6px]"></i> 빨강: <strong class="text-rose-600" id="stat-m7-red">0</strong></span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-circle text-blue-600 text-[6px]"></i> 파랑: <strong class="text-blue-600" id="stat-m7-blue">0</strong></span>
+                        <span class="flex items-center gap-1"><i class="fa-solid fa-circle text-amber-500 text-[6px]"></i> 노랑: <strong class="text-amber-600" id="stat-m7-yellow">0</strong></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 탭 A: 통합 마스터 장부 뷰포트 -->
+        <div id="tab-content-master" class="flex flex-col gap-6">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 no-print">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-sm font-semibold text-slate-700">신규 수조 즉시 투입 :</span>
+                        <button onclick="addNewTankToMonth('5')" class="bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1">
+                            <i class="fa-solid fa-plus"></i> 5월 수조 추가
+                        </button>
+                        <button onclick="addNewTankToMonth('6')" class="bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1">
+                            <i class="fa-solid fa-plus"></i> 6월 수조 추가
+                        </button>
+                        <button onclick="addNewTankToMonth('7')" class="bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1">
+                            <i class="fa-solid fa-plus"></i> 7월 수조 추가
+                        </button>
+                    </div>
+                    
+                    <!-- 검색 필터 시스템 -->
+                    <div class="flex items-center gap-4 flex-wrap w-full lg:w-auto">
+                        <div class="relative w-full sm:w-64">
+                            <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                                <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                            </span>
+                            <input type="text" id="vesselSearchInput" oninput="handleVesselSearch(this.value)" placeholder="수조번호 또는 선박명 검색..." class="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50 focus:bg-white transition-all">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-semibold text-slate-700">전체 기준일자 설정:</span>
+                            <input type="date" id="globalDateInput" onchange="updateGlobalDate(this.value)" class="px-2 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 마스터 엑셀 장부 실체 -->
+            <div class="bg-white rounded-xl shadow-lg border border-slate-300 overflow-hidden print-container">
+                <!-- 인쇄 출력 전용 헤더 -->
+                <div class="hidden print:block p-5 border-b border-slate-200 bg-slate-50">
+                    <div class="text-center">
+                        <h1 class="text-2xl font-black border-b-2 border-black pb-1.5 inline-block text-slate-900">수조별 통합 재고관리 대시보드 (4색 분류 모델)</h1>
+                    </div>
+                    <div class="flex justify-between items-center mt-4 text-xs font-semibold text-slate-700">
+                        <div>기준 인쇄 일자: <span id="printDateSpan" class="font-bold">2026년 07월 03일</span></div>
+                        <div>본부 보관용 실시간 마스터 장부</div>
+                    </div>
+                </div>
+
+                <!-- 가로 무제한 스크롤 영역 -->
+                <div class="overflow-x-auto custom-scrollbar table-container">
+                    <table class="w-full border-collapse text-center border-spacing-0" id="unifiedStockTable">
+                        <thead>
+                            <!-- 1단계 헤더: 월 영역별 대구분선 -->
+                            <tr class="bg-slate-800 text-white text-xs font-bold h-10 select-none">
+                                <th class="sticky-left bg-slate-900 w-24 border-r border-slate-700 shadow-md">월 구분</th>
+                                <th id="header-col-m5" class="bg-blue-900 text-blue-100 border-r border-slate-700 px-2">5월 수조 현황 (1.png)</th>
+                                <th id="header-col-m6" class="bg-emerald-900 text-emerald-100 border-r border-slate-700 px-2">6월 수조 현황 (2.png)</th>
+                                <th id="header-col-m7" class="bg-indigo-900 text-indigo-100 border-r border-slate-700 px-2">7월 수조 현황 (3.png)</th>
+                                <th colspan="2" class="bg-slate-900 text-slate-200 px-2 border-l border-slate-700">종합 분리 합계</th>
+                            </tr>
+                            
+                            <!-- 2단계 헤더 -->
+                            <tr class="bg-slate-100 border-b border-slate-300 text-xs font-bold text-slate-700">
+                                <th rowspan="2" class="sticky-left w-24 border-r border-slate-300 relative bg-slate-200 p-2 min-w-[96px] h-20">
+                                    <div class="absolute top-2 right-2 text-slate-600">수조</div>
+                                    <div class="absolute bottom-2 left-2 text-slate-600">미수</div>
+                                    <svg class="absolute inset-0 w-full h-full text-slate-300" preserveAspectRatio="none" viewBox="0 0 100 100">
+                                        <line x1="0" y1="0" x2="100" y2="100" stroke="currentColor" stroke-width="1"></line>
+                                    </svg>
+                                </th>
+                                <th id="dynamicTankHeaders" class="contents"></th>
+                                <th rowspan="2" class="w-24 border-l border-r border-slate-300 bg-amber-100/50 text-slate-800 font-black px-1 min-w-[96px]">총 바구니 (중량)</th>
+                                <th rowspan="2" class="w-32 border-l border-slate-300 bg-blue-100/60 text-blue-950 font-black px-1 min-w-[128px]">4색 분리 총량 (바구니)</th>
+                            </tr>
+                            
+                            <!-- 3단계 헤더 -->
+                            <tr class="bg-slate-50 border-b border-slate-300 text-[10px]" id="dynamicTankDetails"></tr>
+                        </thead>
+                        <tbody id="unifiedTableBody" class="text-sm font-medium"></tbody>
+                        <tfoot>
+                            <tr class="bg-slate-100 font-bold border-t border-slate-400 text-sm" id="tableSumRow"></tr>
+                            <tr class="bg-slate-50 border-t border-slate-300 text-xs" id="tableRemarksRow"></tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 탭 B: 수조별 통합 및 개별 상세 뷰포트 (신규) -->
+        <div id="tab-content-vessels" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 no-print">
+            
+            <!-- 좌측 사이드바: 고유 수조 번호 통합 정렬 리스트 (1/4 영역) -->
+            <div class="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col h-[700px]">
+                <div class="pb-3 border-b border-slate-100 mb-3">
+                    <h3 class="font-bold text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-list-numeric text-indigo-600"></i> 통합 수조 일람
+                    </h3>
+                    <p class="text-[11px] text-slate-500 mt-1">월과 상관없이 1호 수조부터 번호 순서대로 통합하여 보여줍니다.</p>
+                </div>
+
+                <!-- 수조 리스트 스크롤러 -->
+                <div id="grouped-tank-list-container" class="flex-grow overflow-y-auto space-y-2.5 pr-1 custom-scrollbar">
+                    <!-- JS에 의해 고유 수조 번호 카드들이 동적 렌더링됨 -->
+                </div>
+            </div>
+
+            <!-- 우측 본체: 선택 수조의 3D 원통 가상 게이지 및 규격 상세 편집 패널 (3/4 영역) -->
+            <div class="lg:col-span-8 flex flex-col gap-6">
+                <!-- 선택된 수조 종합 요약 카드 -->
+                <div class="bg-white rounded-xl border border-slate-200 p-6 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-3">
+                            <h2 class="text-2xl font-black text-slate-900" id="vessel-detail-tank-title">수조 -호</h2>
+                            <span id="vessel-detail-status-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold border">상태</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-1.5" id="vessel-detail-vessel-summary">입고 선박 리스트: ...</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="printSingleTank()" class="bg-slate-800 hover:bg-slate-700 text-white px-3 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-print"></i> 이 수조 전표 인쇄
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 시뮬레이션 및 데이터 편집 듀얼 그리드 -->
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-6">
+                    
+                    <!-- 시각화 수조 실체 (원통 물탱크 뷰) -->
+                    <div class="md:col-span-4 bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col items-center justify-center">
+                        <span class="text-xs font-bold text-slate-500 mb-4 flex items-center gap-1.5">
+                            <i class="fa-solid fa-glass-water text-indigo-500"></i> 4색 재고 점유 비율 시각화
+                        </span>
+                        
+                        <!-- 원통형 실시간 렌더링 실체 -->
+                        <div class="relative w-36 h-72 border-[4px] border-slate-300 rounded-t-3xl rounded-b-[40px] bg-slate-50/50 shadow-inner overflow-hidden flex flex-col justify-end">
+                            <!-- 위 광택 레이어 -->
+                            <div class="absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-white/30 to-transparent z-10 pointer-events-none"></div>
+                            
+                            <!-- 실시간 높이 액체 레이어 콘테이너 -->
+                            <div id="cylinder-layers-container" class="w-full flex flex-col justify-end transition-all duration-500" style="height: 0%;">
+                                <!-- JS에 의해 비율별 액체 레이어가 쌓입니다 -->
+                            </div>
+
+                            <!-- 0kg 공백 안내 문구 -->
+                            <div id="cylinder-empty-msg" class="absolute inset-0 flex items-center justify-center text-xs font-bold text-slate-400 pointer-events-none">
+                                비어 있음
+                            </div>
+                        </div>
+
+                        <!-- 실시간 수량 텍스트 디스플레이 -->
+                        <div class="mt-4 text-center">
+                            <div class="text-lg font-black text-slate-800" id="cylinder-total-baskets">0 바구니</div>
+                            <div class="text-xs font-bold text-emerald-600 mt-0.5" id="cylinder-total-weight">0 kg</div>
+                        </div>
+                    </div>
+
+                    <!-- 개별 선박 재고 편집 및 규격 상세 제어판 -->
+                    <div class="md:col-span-8 bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col">
+                        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-slate-100 mb-4">
+                            <div>
+                                <span class="text-xs font-bold text-indigo-600">재고 실시간 편집</span>
+                                <h4 class="font-black text-slate-800">선박별 세부 규격 수정</h4>
+                            </div>
+                            <!-- 입고 건 선택 셀렉터 -->
+                            <div class="w-full sm:w-auto">
+                                <label class="block text-[10px] font-bold text-slate-500 mb-1">기입 / 수정할 선박 설정</label>
+                                <select id="grouped-vessel-selector" onchange="switchGroupedActiveVessel(this.value)" class="px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50 focus:bg-white w-full sm:w-56 cursor-pointer">
+                                    <!-- 드롭다운 동적 구성 -->
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- 규격별 신속 변경 리스트 테이블 -->
+                        <div class="flex-grow overflow-y-auto max-h-[420px] pr-1 custom-scrollbar">
+                            <table class="w-full text-center border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-100 text-slate-700 text-xs font-bold h-8">
+                                        <th class="w-16">규격</th>
+                                        <th class="w-24">수조 합계</th>
+                                        <th class="w-32">현재 선박 바구니</th>
+                                        <th>원터치 수량 조절 조작</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="grouped-editor-tbody" class="text-xs">
+                                    <!-- 규격별 컨트롤러 행들 자동 조립 -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 커스텀 삭제/초기화 예경보 모달 -->
+    <div id="customModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 animate-fade-in">
+        <div class="bg-white rounded-xl shadow-2xl max-w-sm w-full overflow-hidden transform scale-95 transition-all duration-200">
+            <div class="p-6">
+                <div class="flex items-center gap-3 text-rose-600 mb-3" id="modalIconContainer">
+                    <i class="fa-solid fa-triangle-exclamation text-2xl"></i>
+                    <h3 class="text-lg font-bold text-slate-900" id="modalTitle">작업 확인</h3>
+                </div>
+                <p class="text-sm text-slate-600 leading-relaxed" id="modalMessage">정말로 이 작업을 수행하시겠습니까?</p>
+            </div>
+            <div class="bg-slate-50 px-6 py-3.5 flex justify-end gap-2">
+                <button onclick="closeModal(false)" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-lg transition">취소</button>
+                <button id="modalConfirmBtn" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg transition">확인</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 모듈 기반 통합 자바스크립트 엔진 -->
+    <script type="module">
+        // Firebase 라이브러리 ESM 호출
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // 4미부터 50미, 깡 규격 정의
+        const SIZES = ['4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '20', '22', '25', '30', '40', '50', '깡'];
+        const HIGHLIGHTED_SIZES = ['10', '15', '20', '30'];
+
+        // 포커스 유지 좌표 저장소
+        let activeFocusCoords = null;
+        let searchFilterQuery = "";
+        let pendingAction = null;
+        let pendingArgs = null;
+
+        // 실행 취소 / 다시 실행 스택
+        let undoStack = [];
+        let redoStack = [];
+        const MAX_HISTORY_LIMIT = 60;
+
+        // 탭 상태 제어 ('master' | 'vessels')
+        let currentTab = 'master';
+
+        // 수조별 상세 탭에서의 활성화된 수조 그룹 번호 및 편집 선박 ID 홀더
+        let selectedGroupedTankNum = "4";
+        let selectedGroupedActiveVesselId = "";
+
+        // 원본 이미지 1, 2, 3.png 기반 완벽 샘플 데이터 구축
+        const ORIGINAL_MASTER_DATA = {
+            title: "수조별 통합 재고 관리 현황 (4색 시스템)",
+            date: "2026-07-03",
+            tanks: [
+                // 5월 수조 데이터 (1.png 기반)
+                { id: "tank-5-1", month: "5", number: "4", date: "5/31", vessel: "신성율", colorGroup: "blue" },
+                { id: "tank-5-2", month: "5", number: "4", date: "5/28", vessel: "심대광", colorGroup: "blue" },
+                { id: "tank-5-3", month: "5", number: "11", date: "5/30", vessel: "고선호", colorGroup: "blue" },
+                
+                // 6월 수조 데이터 (2.png 기반)
+                { id: "tank-6-1", month: "6", number: "9", date: "6/1", vessel: "최홍민", colorGroup: "emerald" },
+                { id: "tank-6-2", month: "6", number: "15", date: "6/2", vessel: "박영일", colorGroup: "emerald" },
+                { id: "tank-6-3", month: "6", number: "15", date: "6/3", vessel: "안서준", colorGroup: "emerald" },
+                { id: "tank-6-4", month: "6", number: "4", date: "6/4", vessel: "안서준", colorGroup: "emerald" },
+                { id: "tank-6-5", month: "6", number: "4", date: "6/5", vessel: "위장명", colorGroup: "emerald" },
+                { id: "tank-6-6", month: "6", number: "4", date: "6/8", vessel: "김지웅", colorGroup: "emerald" },
+                { id: "tank-6-7", month: "6", number: "9", date: "6/10", vessel: "최상민", colorGroup: "emerald" },
+                { id: "tank-6-8", month: "6", number: "15", date: "6/12", vessel: "최연성", colorGroup: "emerald" },
+                { id: "tank-6-9", month: "6", number: "15", date: "6/15", vessel: "김이호", colorGroup: "emerald" },
+                { id: "tank-6-10", month: "6", number: "9", date: "6/16", vessel: "김동삼", colorGroup: "yellow" },
+                { id: "tank-6-11", month: "6", number: "11", date: "6/16", vessel: "김이호", colorGroup: "yellow" },
+                { id: "tank-6-12", month: "6", number: "6", date: "6/17", vessel: "최수택", colorGroup: "yellow" },
+                { id: "tank-6-13", month: "6", number: "16", date: "6/18", vessel: "김종표", colorGroup: "yellow" },
+                { id: "tank-6-14", month: "6", number: "6", date: "6/21", vessel: "김현철", colorGroup: "yellow" },
+                { id: "tank-6-15", month: "6", number: "11", date: "6/22", vessel: "최연성", colorGroup: "yellow" },
+                { id: "tank-6-16", month: "6", number: "4", date: "6/26", vessel: "곽성우", colorGroup: "yellow" },
+                { id: "tank-6-17", month: "6", number: "16", date: "6/28", vessel: "김이호", colorGroup: "yellow" },
+                
+                // 7월 수조 데이터 (3.png 기반)
+                { id: "tank-7-1", month: "7", number: "10", date: "7/2", vessel: "김동삼", colorGroup: "indigo" },
+                { id: "tank-7-2", month: "7", number: "17", date: "7/2", vessel: "안서준", colorGroup: "indigo" },
+                { id: "tank-7-3", month: "7", number: "2", date: "7/3", vessel: "곽연진", colorGroup: "indigo" },
+                { id: "tank-7-4", month: "7", number: "3", date: "7/3", vessel: "안서준", colorGroup: "indigo" }
+            ],
+            cells: {
+                // 5월 재고 셀 데이터 (1바구니 입력상태)
+                "tank-5-1_6": { value: 31, color: "black" },
+                "tank-5-1_7": { value: 28, color: "black" },
+                "tank-5-2_50": { value: 4, color: "red" },
+                "tank-5-3_7": { value: 10, color: "red" },
+                "tank-5-3_10": { value: 29, color: "red" },
+
+                // 6월 재고 셀 데이터 (2.png)
+                "tank-6-1_7": { value: 10, color: "black" },
+                "tank-6-1_25": { value: 4, color: "black" },
+                "tank-6-1_50": { value: 2, color: "blue" },
+                "tank-6-2_30": { value: 2, color: "black" },
+                "tank-6-3_25": { value: 7, color: "black" },
+                "tank-6-3_40": { value: 8, color: "black" },
+                "tank-6-3_50": { value: 3, color: "black" },
+                "tank-6-4_40": { value: 3, color: "black" },
+                "tank-6-5_5": { value: 11, color: "red" },
+                "tank-6-5_6": { value: 10, color: "red" },
+                "tank-6-5_7": { value: 52, color: "red" },
+                "tank-6-6_25": { value: 14, color: "black" },
+                "tank-6-7_17": { value: 8, color: "red" },
+                "tank-6-7_25": { value: 6, color: "blue" },
+                "tank-6-7_30": { value: 1, color: "red" },
+                "tank-6-7_40": { value: 2, color: "red" },
+                "tank-6-8_12": { value: 15, color: "red" },
+                "tank-6-9_12": { value: 10, color: "red" },
+                "tank-6-9_17": { value: 10, color: "red" },
+                "tank-6-9_25": { value: 3, color: "yellow" },
+                "tank-6-9_30": { value: 1, color: "yellow" },
+                "tank-6-10_6": { value: 19, color: "black" },
+                "tank-6-10_7": { value: 8, color: "black" },
+                "tank-6-10_8": { value: 47, color: "black" },
+                "tank-6-11_16": { value: 8, color: "red" },
+                "tank-6-11_17": { value: 12, color: "red" },
+                "tank-6-11_30": { value: 1, color: "red" },
+                "tank-6-12_10": { value: 4, color: "black" },
+                "tank-6-12_12": { value: 22, color: "black" },
+                "tank-6-12_17": { value: 18, color: "black" },
+                "tank-6-12_40": { value: 1, color: "blue" },
+                "tank-6-13_10": { value: 6, color: "red" },
+                "tank-6-13_12": { value: 8, color: "red" },
+                "tank-6-13_17": { value: 11, color: "red" },
+                "tank-6-14_16": { value: 21, color: "red" },
+                "tank-6-14_17": { value: 18, color: "red" },
+                "tank-6-14_25": { value: 7, color: "yellow" },
+                "tank-6-14_30": { value: 5, color: "yellow" },
+                "tank-6-14_40": { value: 2, color: "red" },
+                "tank-6-14_50": { value: 1, color: "red" },
+                "tank-6-15_10": { value: 10, color: "red" },
+                "tank-6-15_12": { value: 20, color: "red" },
+                "tank-6-15_30": { value: 1, color: "red" },
+                "tank-6-15_16": { value: 10, color: "red" },
+                "tank-6-16_4": { value: 1, color: "red" },
+                "tank-6-16_5": { value: 1, color: "black" },
+                "tank-6-16_10": { value: 2, color: "black" },
+                "tank-6-16_12": { value: 5, color: "black" },
+                "tank-6-17_11": { value: 23, color: "red" },
+                "tank-6-17_12": { value: 18, color: "red" },
+                "tank-6-17_13": { value: 4, color: "red" },
+                "tank-6-17_14": { value: 1, color: "red" },
+                "tank-6-17_15": { value: 6, color: "red" },
+                "tank-6-17_16": { value: 17, color: "red" },
+                "tank-6-17_17": { value: 27, color: "red" },
+                "tank-6-17_25": { value: 4, color: "red" },
+                "tank-6-17_30": { value: 4, color: "red" },
+                "tank-6-17_40": { value: 1, color: "red" },
+
+                // 7월 재고 셀 데이터 (3.png)
+                "tank-7-1_6": { value: 6, color: "black" },
+                "tank-7-1_7": { value: 23, color: "black" },
+                "tank-7-1_8": { value: 43, color: "black" },
+                "tank-7-1_9": { value: 16, color: "black" },
+                "tank-7-1_11": { value: 32, color: "black" },
+                "tank-7-1_12": { value: 23, color: "black" },
+                "tank-7-1_13": { value: 6, color: "black" },
+                "tank-7-1_14": { value: 3, color: "black" },
+                "tank-7-1_15": { value: 4, color: "black" },
+                "tank-7-1_16": { value: 3, color: "black" },
+                "tank-7-1_18": { value: 2, color: "black" },
+                "tank-7-1_20": { value: 1, color: "black" },
+                
+                "tank-7-2_12": { value: 1, color: "black" },
+                "tank-7-2_13": { value: 3, color: "black" },
+                "tank-7-2_14": { value: 9, color: "black" },
+                "tank-7-2_15": { value: 15, color: "black" },
+                "tank-7-2_17": { value: 24, color: "black" },
+                "tank-7-2_18": { value: 25, color: "black" },
+                "tank-7-2_20": { value: 38, color: "black" },
+                "tank-7-2_22": { value: 24, color: "black" },
+                "tank-7-2_25": { value: 20, color: "black" },
+                "tank-7-2_30": { value: 10, color: "black" },
+                "tank-7-2_40": { value: 4, color: "black" },
+
+                "tank-7-3_11": { value: 1, color: "black" },
+                "tank-7-3_12": { value: 2, color: "black" },
+                "tank-7-3_13": { value: 17, color: "black" },
+                "tank-7-3_14": { value: 21, color: "black" },
+                "tank-7-3_15": { value: 8, color: "black" },
+                "tank-7-3_16": { value: 23, color: "black" },
+                "tank-7-3_17": { value: 18, color: "black" },
+                "tank-7-3_18": { value: 14, color: "black" },
+                "tank-7-3_20": { value: 37, color: "black" },
+                "tank-7-3_22": { value: 4, color: "black" },
+                "tank-7-3_25": { value: 16, color: "black" },
+                "tank-7-3_30": { value: 14, color: "black" },
+                "tank-7-3_40": { value: 2, color: "black" },
+                "tank-7-3_50": { value: 5, color: "black" },
+
+                "tank-7-4_12": { value: 2, color: "black" },
+                "tank-7-4_13": { value: 4, color: "black" },
+                "tank-7-4_14": { value: 8, color: "black" },
+                "tank-7-4_15": { value: 14, color: "black" },
+                "tank-7-4_16": { value: 8, color: "black" },
+                "tank-7-4_17": { value: 23, color: "black" },
+                "tank-7-4_18": { value: 24, color: "black" },
+                "tank-7-4_20": { value: 38, color: "black" },
+                "tank-7-4_22": { value: 29, color: "black" },
+                "tank-7-4_25": { value: 22, color: "black" },
+                "tank-7-4_30": { value: 10, color: "black" },
+                "tank-7-4_40": { value: 3, color: "black" },
+                "tank-7-4_깡": { value: 1, color: "black" }
+            },
+            remarks: {
+                "tank-5-1": "", "tank-5-2": "", "tank-5-3": "",
+                "tank-7-1": "보관용", "tank-7-2": "출하대기", "tank-7-3": "일부 출하", "tank-7-4": "검수 완료"
+            },
+            tankStatuses: {
+                "2": "일부 출하",
+                "3": "검수완료",
+                "4": "보관중",
+                "6": "보관중",
+                "9": "보관중",
+                "10": "보관중",
+                "11": "보관중",
+                "15": "보관중",
+                "16": "보관중",
+                "17": "출하대기"
+            }
+        };
+
+        let state = JSON.parse(JSON.stringify(ORIGINAL_MASTER_DATA));
+
+        // Firebase 연동 설정 및 안전 초기화 (RULE 1, 3 준수 및 로컬 실행 예외 핸들링)
+        let app, auth, db, docRef;
+        let appId = 'default-app-id';
+        let isFirebaseActive = false;
+        let user = null;
+        let isSyncingFromRemote = false;
+
+        const syncStatus = document.getElementById('sync-status-indicator');
+
+        try {
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+                appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+                docRef = doc(db, 'artifacts', appId, 'public', 'data', 'states', 'inventory_v5');
+                isFirebaseActive = true;
+            } else {
+                console.log("Firebase config not found. Switching to offline LocalStorage mode.");
+                if (syncStatus) {
+                    syncStatus.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> 오프라인 단독모드';
+                    syncStatus.className = 'text-[10px] text-slate-500 bg-slate-200/60 px-2 py-0.5 rounded-full border border-slate-300 flex items-center gap-1 font-semibold';
+                }
+            }
+        } catch (e) {
+            console.error("Firebase init failed, running offline:", e);
+            if (syncStatus) {
+                syncStatus.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> 오프라인 단독모드';
+                syncStatus.className = 'text-[10px] text-slate-500 bg-slate-200/60 px-2 py-0.5 rounded-full border border-slate-300 flex items-center gap-1 font-semibold';
+            }
+        }
+
+        // RULE 3: Auth Before Queries 선제 실행
+        const initAuth = async () => {
+            if (!isFirebaseActive) return;
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) {
+                console.error("Firebase Auth 인증 에러:", err);
+            }
+        };
+
+        if (isFirebaseActive) {
+            initAuth();
+
+            onAuthStateChanged(auth, (u) => {
+                user = u;
+                if (user) {
+                    console.log("무인증/토큰 익명 로그인 성공 UID:", user.uid);
+                    startRealtimeSync();
+                }
+            });
+        }
+
+        // 실시간 클라우드 리스너 활성화
+        let unsubscribe = null;
+        function startRealtimeSync() {
+            if (!isFirebaseActive || unsubscribe) return;
+            
+            if (syncStatus) {
+                syncStatus.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-amber-400"></i> 클라우드 연결 중...';
+            }
+
+            unsubscribe = onSnapshot(docRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    const remoteState = docSnap.data();
+                    
+                    if (JSON.stringify(remoteState) !== JSON.stringify(state)) {
+                        isSyncingFromRemote = true;
+                        state = remoteState;
+                        
+                        if (!state.tankStatuses) state.tankStatuses = {};
+                        
+                        localStorage.setItem('water_tank_integrated_state_v5', JSON.stringify(state));
+                        renderUnifiedTable();
+                        renderGroupedView();
+                        updateDashboardWidgets();
+                        isSyncingFromRemote = false;
+                        
+                        if (syncStatus) {
+                            syncStatus.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot"></span> 실시간 동기화됨';
+                            syncStatus.className = 'text-[10px] text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-500/20 flex items-center gap-1 font-semibold';
+                        }
+                    } else {
+                        if (syncStatus) {
+                            syncStatus.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot"></span> 실시간 동기화됨';
+                        }
+                    }
+                } else {
+                    console.log("최초 시작: 초기 샘플 데이터를 업로드합니다.");
+                    pushStateToFirestore(ORIGINAL_MASTER_DATA);
+                }
+            }, (error) => {
+                console.error("Firestore 연동 오류:", error);
+                if (syncStatus) {
+                    syncStatus.innerHTML = '<i class="fa-solid fa-cloud-slash text-rose-400"></i> 오프라인 로컬 저장 작동';
+                    syncStatus.className = 'text-[10px] text-rose-400 bg-rose-950/60 px-2 py-0.5 rounded-full border border-rose-500/20 flex items-center gap-1 font-semibold';
+                }
+            });
+        }
+
+        // 디바운싱 클라우드 푸시
+        let pushTimeout = null;
+        function pushStateToFirestore(stateToSave) {
+            if (!isFirebaseActive || !user) return;
+            
+            if (pushTimeout) clearTimeout(pushTimeout);
+            
+            if (syncStatus) {
+                syncStatus.innerHTML = '<i class="fa-solid fa-cloud-arrow-up text-amber-400 animate-bounce"></i> 동기화 중...';
+            }
+
+            pushTimeout = setTimeout(async () => {
+                try {
+                    await setDoc(docRef, stateToSave);
+                    if (syncStatus) {
+                        syncStatus.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot"></span> 실시간 동기화됨';
+                    }
+                } catch (err) {
+                    console.error("Firestore 동기화 저장 실패:", err);
+                    if (syncStatus) {
+                        syncStatus.innerHTML = '<i class="fa-solid fa-circle-exclamation text-rose-400"></i> 클라우드 전송 실패';
+                    }
+                }
+            }, 300);
+        }
+
+        // 히스토리 기록용 스택 적재
+        function recordHistory() {
+            undoStack.push(JSON.stringify(state));
+            if (undoStack.length > MAX_HISTORY_LIMIT) {
+                undoStack.shift();
+            }
+            redoStack = [];
+            updateUndoRedoButtons();
+        }
+
+        function undo() {
+            if (undoStack.length === 0) return;
+            redoStack.push(JSON.stringify(state));
+            state = JSON.parse(undoStack.pop());
+            saveState();
+            renderUnifiedTable();
+            renderGroupedView();
+            updateUndoRedoButtons();
+            showToastMessage("이전 작업으로 되돌렸습니다. (Undo)");
+        }
+
+        function redo() {
+            if (redoStack.length === 0) return;
+            undoStack.push(JSON.stringify(state));
+            state = JSON.parse(redoStack.pop());
+            saveState();
+            renderUnifiedTable();
+            renderGroupedView();
+            updateUndoRedoButtons();
+            showToastMessage("취소한 작업을 다시 적용했습니다. (Redo)");
+        }
+
+        function updateUndoRedoButtons() {
+            const btnUndo = document.getElementById('btn-undo');
+            const btnRedo = document.getElementById('btn-redo');
+            if (btnUndo) btnUndo.disabled = (undoStack.length === 0);
+            if (btnRedo) btnRedo.disabled = (redoStack.length === 0);
+        }
+
+        // 단축키 바인딩
+        window.addEventListener('keydown', function(e) {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                e.preventDefault();
+                undo();
+            }
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+                e.preventDefault();
+                redo();
+            }
+        });
+
+        // 로컬 오프라인 데이터 로드 (클라우드 접속 전 대비용)
+        function loadSavedState() {
+            const saved = localStorage.getItem('water_tank_integrated_state_v5');
+            if (saved) {
+                try {
+                    state = JSON.parse(saved);
+                } catch (e) {
+                    state = JSON.parse(JSON.stringify(ORIGINAL_MASTER_DATA));
+                }
+            }
+            updateUndoRedoButtons();
+        }
+
+        // 로컬 브라우저 + 구글 클라우드 양방향 상태 전송
+        function saveState() {
+            localStorage.setItem('water_tank_integrated_state_v5', JSON.stringify(state));
+            updateDashboardWidgets();
+            if (isFirebaseActive) {
+                pushStateToFirestore(state);
+            }
+        }
+
+        function forceManualSave() {
+            saveState();
+            showToastMessage("데이터가 브라우저 및 전산 저장소에 안전하게 기록되었습니다.");
+        }
+
+        // 백업 JSON 내보내기 및 롤백 기능
+        function exportBackupJSON() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(state, null, 2));
+            const downloadAnchor = document.createElement('a');
+            downloadAnchor.setAttribute("href", dataStr);
+            downloadAnchor.setAttribute("download", `수조_클라우드백업_${state.date}.json`);
+            document.body.appendChild(downloadAnchor);
+            downloadAnchor.click();
+            downloadAnchor.remove();
+            showToastMessage("안전한 백업 파일(.json)을 내려받았습니다.");
+        }
+
+        function triggerImportJSON() {
+            document.getElementById('importFile').click();
+        }
+
+        function importBackupJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (parsed && parsed.tanks && parsed.cells && parsed.remarks) {
+                        recordHistory();
+                        state = parsed;
+                        saveState();
+                        renderUnifiedTable();
+                        renderGroupedView();
+                        showToastMessage("백업 파일을 성공적으로 불러와 전체 데이터베이스를 갱신했습니다!");
+                    } else {
+                        showToastMessage("수조 데이터 백업 규격에 맞지 않는 파일 포맷입니다.");
+                    }
+                } catch (err) {
+                    showToastMessage("백업 파일을 해석하는 중 장애가 발생했습니다.");
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // 1바구니 = 10kg, 1000kg 이상 t(톤) 단위 자동 포맷터
+        function formatWeight(baskets) {
+            const kg = baskets * 10;
+            if (kg >= 1000) {
+                const tons = (kg / 1000).toFixed(2);
+                return `${parseFloat(tons)} t`; // 소수점 끝자리 불필요시 깔끔하게 삭제
+            }
+            return `${kg.toLocaleString()} kg`;
+        }
+
+        // 실시간 글로벌 위젯 계산
+        function updateDashboardWidgets() {
+            let gTotalBaskets = 0;
+            let gBlack = 0, gRed = 0, gBlue = 0, gYellow = 0;
+
+            let mTotals = { "5": 0, "6": 0, "7": 0 };
+            let mBlacks = { "5": 0, "6": 0, "7": 0 };
+            let mReds = { "5": 0, "6": 0, "7": 0 };
+            let mBlues = { "5": 0, "6": 0, "7": 0 };
+            let mYellows = { "5": 0, "6": 0, "7": 0 };
+            let mCounts = { "5": 0, "6": 0, "7": 0 };
+
+            state.tanks.forEach(tank => {
+                const m = tank.month;
+                if (mCounts[m] !== undefined) mCounts[m]++;
+                
+                SIZES.forEach(size => {
+                    const key = `${tank.id}_${size}`;
+                    const cell = state.cells[key];
+                    if (cell && cell.value) {
+                        const val = parseFloat(cell.value) || 0;
+                        gTotalBaskets += val;
+                        if (mTotals[m] !== undefined) mTotals[m] += val;
+
+                        const color = cell.color || "black";
+                        if (color === "red") {
+                            gRed += val;
+                            if (mReds[m] !== undefined) mReds[m] += val;
+                        } else if (color === "blue") {
+                            gBlue += val;
+                            if (mBlues[m] !== undefined) mBlues[m] += val;
+                        } else if (color === "yellow") {
+                            gYellow += val;
+                            if (mYellows[m] !== undefined) mYellows[m] += val;
+                        } else {
+                            gBlack += val;
+                            if (mBlacks[m] !== undefined) mBlacks[m] += val;
+                        }
+                    }
+                });
+            });
+
+            // 위젯 렌더링
+            document.getElementById('stat-m5-count').textContent = `${mCounts["5"]}개 수조`;
+            document.getElementById('stat-m6-count').textContent = `${mCounts["6"]}개 수조`;
+            document.getElementById('stat-m7-count').textContent = `${mCounts["7"]}개 수조`;
+
+            document.getElementById('stat-grand-total').textContent = gTotalBaskets.toLocaleString();
+            document.getElementById('stat-grand-weight').textContent = formatWeight(gTotalBaskets);
+            document.getElementById('stat-grand-black').textContent = gBlack.toLocaleString();
+            document.getElementById('stat-grand-red').textContent = gRed.toLocaleString();
+            document.getElementById('stat-grand-blue').textContent = gBlue.toLocaleString();
+            document.getElementById('stat-grand-yellow').textContent = gYellow.toLocaleString();
+
+            const renderSubM = (m, total, black, red, blue, yellow) => {
+                document.getElementById(`stat-m${m}-total`).textContent = total.toLocaleString();
+                document.getElementById(`stat-m${m}-weight`).textContent = formatWeight(total);
+                document.getElementById(`stat-m${m}-black`).textContent = black.toLocaleString();
+                document.getElementById(`stat-m${m}-red`).textContent = red.toLocaleString();
+                document.getElementById(`stat-m${m}-blue`).textContent = blue.toLocaleString();
+                document.getElementById(`stat-m${m}-yellow`).textContent = yellow.toLocaleString();
+            };
+
+            renderSubM("5", mTotals["5"], mBlacks["5"], mReds["5"], mBlues["5"], mYellows["5"]);
+            renderSubM("6", mTotals["6"], mBlacks["6"], mReds["6"], mBlues["6"], mYellows["6"]);
+            renderSubM("7", mTotals["7"], mBlacks["7"], mReds["7"], mBlues["7"], mYellows["7"]);
+
+            document.getElementById('globalDateInput').value = state.date;
+            document.getElementById('printDateSpan').textContent = formatDateKorean(state.date);
+        }
+
+        function formatDateKorean(dateStr) {
+            const d = new Date(dateStr);
+            if (isNaN(d.getTime())) return dateStr;
+            return `${d.getFullYear()}년 ${String(d.getMonth() + 1).padStart(2, '0')}월 ${String(d.getDate()).padStart(2, '0')}일`;
+        }
+
+        function handleVesselSearch(query) {
+            searchFilterQuery = query.trim().toLowerCase();
+            renderUnifiedTable();
+        }
+
+        function isTankMatchingSearch(tank) {
+            if (!searchFilterQuery) return true;
+            const number = (tank.number || '').toString().toLowerCase();
+            const vessel = (tank.vessel || '').toLowerCase();
+            const month = `${tank.month}월`.toLowerCase();
+            return number.includes(searchFilterQuery) || vessel.includes(searchFilterQuery) || month.includes(searchFilterQuery);
+        }
+
+        // 탭 스위처
+        function switchTab(tab) {
+            currentTab = tab;
+            const btnMaster = document.getElementById('tab-btn-master');
+            const btnVessels = document.getElementById('tab-btn-vessels');
+            const contentMaster = document.getElementById('tab-content-master');
+            const contentVessels = document.getElementById('tab-content-vessels');
+
+            if (tab === 'master') {
+                btnMaster.className = "py-2.5 px-6 font-bold text-sm border-b-2 border-indigo-600 text-indigo-600 transition-all flex items-center gap-2";
+                btnVessels.className = "py-2.5 px-6 font-bold text-sm border-b-2 border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 transition-all flex items-center gap-2";
+                contentMaster.classList.remove('hidden');
+                contentVessels.classList.add('hidden');
+                renderUnifiedTable();
+            } else {
+                btnVessels.className = "py-2.5 px-6 font-bold text-sm border-b-2 border-indigo-600 text-indigo-600 transition-all flex items-center gap-2";
+                btnMaster.className = "py-2.5 px-6 font-bold text-sm border-b-2 border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 transition-all flex items-center gap-2";
+                contentMaster.classList.add('hidden');
+                contentVessels.classList.remove('hidden');
+                renderGroupedView();
+            }
+        }
+
+        // ==========================================
+        // [장부 테이블 뷰] 동적 렌더링 엔진
+        // ==========================================
+        function renderUnifiedTable() {
+            if (currentTab !== 'master') return;
+
+            const m5Count = state.tanks.filter(t => t.month === '5').length;
+            const m6Count = state.tanks.filter(t => t.month === '6').length;
+            const m7Count = state.tanks.filter(t => t.month === '7').length;
+
+            const m5Th = document.getElementById('header-col-m5');
+            const m6Th = document.getElementById('header-col-m6');
+            const m7Th = document.getElementById('header-col-m7');
+
+            if (m5Count > 0) { m5Th.colSpan = m5Count; m5Th.style.display = ''; } else { m5Th.style.display = 'none'; }
+            if (m6Count > 0) { m6Th.colSpan = m6Count; m6Th.style.display = ''; } else { m6Th.style.display = 'none'; }
+            if (m7Count > 0) { m7Th.colSpan = m7Count; m7Th.style.display = ''; } else { m7Th.style.display = 'none'; }
+
+            const numHeader = document.getElementById('dynamicTankHeaders');
+            const detailHeader = document.getElementById('dynamicTankDetails');
+
+            numHeader.innerHTML = '';
+            detailHeader.innerHTML = '';
+
+            state.tanks.forEach((tank, colIdx) => {
+                let bgClass = 'bg-slate-50';
+                if (tank.month === '5') bgClass = 'bg-blue-50/60';
+                else if (tank.month === '6') bgClass = tank.colorGroup === 'emerald' ? 'bg-emerald-50/60' : 'bg-yellow-50/40';
+                else if (tank.month === '7') bgClass = 'bg-indigo-50/50';
+
+                const dimClass = isTankMatchingSearch(tank) ? '' : 'dimmed-column';
+
+                const thNum = document.createElement('th');
+                thNum.className = `border-r border-slate-300 p-1 text-center font-bold text-sm w-12 min-w-[50px] relative group ${bgClass} ${dimClass}`;
+                thNum.innerHTML = `
+                    <input type="text" value="${tank.number || ''}" placeholder="수조" 
+                        onchange="updateTankField('${tank.id}', 'number', this.value)" 
+                        class="w-full text-center bg-transparent border-none focus:ring-1 focus:ring-indigo-500 font-bold p-1 text-slate-800 focus:bg-white rounded cursor-pointer">
+                    <button onclick="openConfirmModal('delete', '${tank.id}')" class="absolute -top-1 -right-1 hidden group-hover:flex bg-rose-500 text-white rounded-full w-4 h-4 items-center justify-center text-[9px] hover:bg-rose-600 shadow z-20 no-print">
+                        <i class="fa-solid fa-times"></i>
+                    </button>
+                    <button onclick="toggleColumnColorPalette('${tank.id}', event)" class="absolute -top-1 -left-1 hidden group-hover:flex bg-indigo-600 text-white rounded-full w-4 h-4 items-center justify-center text-[9px] hover:bg-indigo-700 shadow z-20 no-print">
+                        <i class="fa-solid fa-palette text-[8px]"></i>
+                    </button>
+                    <div id="palette-${tank.id}" class="hidden absolute top-4 left-0 bg-white border border-slate-300 rounded-lg shadow-xl p-1.5 flex gap-1 z-30 no-print">
+                        <button onclick="setColumnColor('${tank.id}', 'black', event)" class="w-3.5 h-3.5 rounded-full bg-slate-800 border border-slate-400 hover:scale-110 transition"></button>
+                        <button onclick="setColumnColor('${tank.id}', 'red', event)" class="w-3.5 h-3.5 rounded-full bg-rose-600 hover:scale-110 transition"></button>
+                        <button onclick="setColumnColor('${tank.id}', 'blue', event)" class="w-3.5 h-3.5 rounded-full bg-blue-600 hover:scale-110 transition"></button>
+                        <button onclick="setColumnColor('${tank.id}', 'yellow', event)" class="w-3.5 h-3.5 rounded-full bg-amber-500 hover:scale-110 transition"></button>
+                    </div>
+                `;
+                numHeader.appendChild(thNum);
+
+                const thDetail = document.createElement('th');
+                thDetail.className = `border-r border-slate-300 p-1 w-12 min-w-[50px] h-12 ${bgClass} ${dimClass}`;
+                thDetail.innerHTML = `
+                    <div class="flex flex-col justify-between h-full gap-0.5 text-[9px]">
+                        <input type="text" value="${tank.date || ''}" placeholder="날짜" 
+                            onchange="updateTankField('${tank.id}', 'date', this.value)" 
+                            class="w-full text-center bg-transparent border-none focus:ring-1 focus:ring-indigo-500 text-slate-500 focus:bg-white rounded p-0 cursor-pointer">
+                        <input type="text" value="${tank.vessel || ''}" placeholder="선명" 
+                            onchange="updateTankField('${tank.id}', 'vessel', this.value)" 
+                            class="w-full text-center bg-transparent border-none focus:ring-1 focus:ring-indigo-500 font-medium text-slate-700 focus:bg-white rounded p-0 cursor-pointer text-[10px]"
+                            title="${tank.vessel || ''}">
+                    </div>
+                `;
+                detailHeader.appendChild(thDetail);
+            });
+
+            renderTableBody();
+            renderTableFooter();
+
+            if (activeFocusCoords) {
+                const targetInput = document.getElementById(`input-${activeFocusCoords.row}-${activeFocusCoords.col}`);
+                if (targetInput) {
+                    targetInput.focus();
+                    setTimeout(() => { if (document.activeElement === targetInput) targetInput.select(); }, 5);
+                }
+            }
+        }
+
+        function renderTableBody() {
+            const tbody = document.getElementById('unifiedTableBody');
+            tbody.innerHTML = '';
+
+            SIZES.forEach((size, rowIndex) => {
+                const tr = document.createElement('tr');
+                const isHighlight = HIGHLIGHTED_SIZES.includes(size);
+                const sizeBg = isHighlight ? 'bg-emerald-100/70' : 'bg-white';
+                
+                tr.className = `border-b border-slate-300 h-9 hover:bg-slate-50/50 ${sizeBg}`;
+
+                const tdSize = document.createElement('td');
+                tdSize.className = `sticky-left z-20 font-bold text-slate-800 bg-slate-200 text-center border-r border-slate-300 select-none text-xs sm:text-sm`;
+                tdSize.innerText = size;
+                tr.appendChild(tdSize);
+
+                let rowSum = 0;
+                let rowBlackSum = 0, rowRedSum = 0, rowBlueSum = 0, rowYellowSum = 0;
+
+                state.tanks.forEach((tank, colIndex) => {
+                    const key = `${tank.id}_${size}`;
+                    const cellData = state.cells[key] || { value: '', color: 'black' };
+                    
+                    let cellBg = 'bg-slate-50/30';
+                    if (tank.month === '5') cellBg = 'bg-blue-50/20';
+                    else if (tank.month === '6') cellBg = tank.colorGroup === 'emerald' ? 'bg-emerald-50/10' : 'bg-yellow-50/10';
+                    else if (tank.month === '7') cellBg = 'bg-indigo-50/10';
+
+                    const dimClass = isTankMatchingSearch(tank) ? '' : 'dimmed-column';
+
+                    const tdCell = document.createElement('td');
+                    tdCell.className = `border-r border-slate-300 p-0.5 relative group ${cellBg} ${dimClass}`;
+
+                    const numericVal = parseFloat(cellData.value) || 0;
+                    rowSum += numericVal;
+
+                    if (numericVal > 0) {
+                        const color = cellData.color || "black";
+                        if (color === "red") rowRedSum += numericVal;
+                        else if (color === "blue") rowBlueSum += numericVal;
+                        else if (color === "yellow") rowYellowSum += numericVal;
+                        else rowBlackSum += numericVal;
+                    }
+
+                    let textStyle = "text-slate-800";
+                    const activeColor = cellData.color || "black";
+                    if (activeColor === "red") textStyle = "text-rose-600 font-extrabold";
+                    else if (activeColor === "blue") textStyle = "text-blue-600 font-extrabold";
+                    else if (activeColor === "yellow") textStyle = "text-amber-500 font-extrabold";
+                    else if (numericVal > 0) textStyle = "text-slate-900 font-extrabold";
+
+                    let btnColorClass = "text-slate-300 hover:text-slate-400";
+                    if (activeColor === "red") btnColorClass = "text-rose-600";
+                    else if (activeColor === "blue") btnColorClass = "text-blue-600";
+                    else if (activeColor === "yellow") btnColorClass = "text-amber-500";
+
+                    tdCell.innerHTML = `
+                        <div class="flex items-center justify-between w-full h-full px-1">
+                            <input type="number" 
+                                id="input-${rowIndex}-${colIndex}"
+                                value="${cellData.value !== undefined ? cellData.value : ''}" 
+                                onfocus="setFocusCoordinates(${rowIndex}, ${colIndex}); this.select()"
+                                onchange="updateCellStockValue('${tank.id}', '${size}', this.value)"
+                                onkeydown="triggerKeyboardNavigation(event, ${rowIndex}, ${colIndex})"
+                                class="w-full text-center bg-transparent border-none outline-none focus:ring-0 text-xs sm:text-sm p-0 ${textStyle}">
+                            
+                            <button onclick="cycleCellStockColor('${tank.id}', '${size}')" 
+                                class="no-print opacity-0 group-hover:opacity-100 focus:opacity-100 transition bg-slate-100/80 hover:bg-slate-200/90 border border-slate-300 rounded p-0.5 w-4.5 h-4.5 flex items-center justify-center shrink-0 ml-0.5"
+                                title="일반 ➔ 빨강 ➔ 파랑 ➔ 노랑">
+                                <i class="fa-solid fa-circle ${btnColorClass} text-[8px]"></i>
+                            </button>
+                        </div>
+                    `;
+                    tr.appendChild(tdCell);
+                });
+
+                // 총 바구니 및 환산 중량 가로합산
+                const tdTonnage = document.createElement('td');
+                tdTonnage.className = `border-l border-r border-slate-300 font-black text-slate-800 bg-amber-50 text-center select-none text-xs sm:text-sm px-1`;
+                if (rowSum > 0) {
+                    tdTonnage.innerHTML = `
+                        <div class="text-slate-900 font-black">${rowSum}</div>
+                        <div class="text-[9px] text-slate-500 font-medium leading-none">${formatWeight(rowSum)}</div>
+                    `;
+                } else {
+                    tdTonnage.innerHTML = `<span class="text-slate-400 font-normal">0</span>`;
+                }
+                tr.appendChild(tdTonnage);
+
+                // 가로 4색 분리 현황
+                const tdInv = document.createElement('td');
+                tdInv.className = `border-l border-slate-300 bg-indigo-50/20 text-center select-none py-1 px-1.5`;
+                if (rowSum === 0) {
+                    tdInv.innerHTML = `
+                        <div class="grid grid-cols-2 gap-x-1 gap-y-0.5 text-[9px] font-bold text-slate-300">
+                            <div>0</div><div>0</div><div>0</div><div>0</div>
+                        </div>
+                    `;
+                } else {
+                    tdInv.innerHTML = `
+                        <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] font-bold leading-none">
+                            <div class="text-slate-900" title="일반(검정)">${rowBlackSum}</div>
+                            <div class="text-rose-600" title="특수(빨강)">${rowRedSum}</div>
+                            <div class="text-blue-600" title="파랑">${rowBlueSum}</div>
+                            <div class="text-amber-500" title="노랑">${rowYellowSum}</div>
+                        </div>
+                    `;
+                }
+                tr.appendChild(tdInv);
+
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderTableFooter() {
+            const footerSum = document.getElementById('tableSumRow');
+            const footerRemarks = document.getElementById('tableRemarksRow');
+
+            footerSum.innerHTML = '';
+            footerRemarks.innerHTML = '';
+
+            const tdSumTitle = document.createElement('td');
+            tdSumTitle.className = "sticky-left z-20 border-r border-slate-300 text-indigo-700 font-extrabold bg-indigo-50/90 py-2.5 text-xs text-center shadow-md";
+            tdSumTitle.innerText = "합계";
+            footerSum.appendChild(tdSumTitle);
+
+            let grandTotal = 0;
+            let grandBlack = 0, grandRed = 0, grandBlue = 0, grandYellow = 0;
+
+            state.tanks.forEach(tank => {
+                let colSum = 0;
+                SIZES.forEach(size => {
+                    const key = `${tank.id}_${size}`;
+                    const cell = state.cells[key];
+                    if (cell && cell.value) {
+                        const val = parseFloat(cell.value) || 0;
+                        colSum += val;
+                        grandTotal += val;
+
+                        const color = cell.color || "black";
+                        if (color === "red") grandRed += val;
+                        else if (color === "blue") grandBlue += val;
+                        else if (color === "yellow") grandYellow += val;
+                        else grandBlack += val;
+                    }
+                });
+
+                const dimClass = isTankMatchingSearch(tank) ? '' : 'dimmed-column';
+
+                const tdColSum = document.createElement('td');
+                tdColSum.className = `border-r border-slate-300 text-indigo-600 font-black bg-indigo-50/30 text-center text-xs py-2 ${dimClass}`;
+                tdColSum.innerHTML = `
+                    <div>${colSum}</div>
+                    <div class="text-[9px] text-indigo-500 font-bold mt-0.5">${formatWeight(colSum)}</div>
+                `;
+                footerSum.appendChild(tdColSum);
+            });
+
+            // 우측 총 바구니 총합 및 중량
+            const tdGrandTonnage = document.createElement('td');
+            tdGrandTonnage.className = "border-l border-r border-slate-300 bg-amber-100/70 text-slate-900 font-black text-center text-xs py-2 px-1";
+            tdGrandTonnage.innerHTML = `
+                <div class="text-sm font-black">${grandTotal}</div>
+                <div class="text-[10px] text-slate-600 font-black">${formatWeight(grandTotal)}</div>
+            `;
+            footerSum.appendChild(tdGrandTonnage);
+
+            // 우측 4색 최종 분할 합계
+            const tdGrandInv = document.createElement('td');
+            tdGrandInv.className = "border-l border-slate-300 bg-indigo-100 text-center py-1.5 px-2";
+            tdGrandInv.innerHTML = `
+                <div class="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] font-extrabold">
+                    <div class="text-slate-950" title="일반 합계">${grandBlack}</div>
+                    <div class="text-rose-600" title="빨강 합계">${grandRed}</div>
+                    <div class="text-blue-600" title="파랑 합계">${grandBlue}</div>
+                    <div class="text-amber-500" title="노랑 합계">${grandYellow}</div>
+                </div>
+            `;
+            footerSum.appendChild(tdGrandInv);
+
+            // 비고란 기입 영역
+            const tdRemarksTitle = document.createElement('td');
+            tdRemarksTitle.className = "sticky-left z-20 border-r border-slate-300 text-slate-700 font-bold bg-slate-100 py-3 text-center text-xs shadow-md";
+            tdRemarksTitle.innerText = "비고";
+            footerRemarks.appendChild(tdRemarksTitle);
+
+            state.tanks.forEach(tank => {
+                const dimClass = isTankMatchingSearch(tank) ? '' : 'dimmed-column';
+                const tdRemark = document.createElement('td');
+                tdRemark.className = `border-r border-slate-300 p-1 bg-slate-50 ${dimClass}`;
+                
+                const rText = state.remarks[tank.id] || '';
+                tdRemark.innerHTML = `
+                    <input type="text" value="${rText}" placeholder="..." 
+                        onchange="updateTankRemark('${tank.id}', this.value)"
+                        class="w-full text-center bg-transparent border-none outline-none focus:ring-1 focus:ring-indigo-500 text-xs text-slate-600 focus:bg-white rounded p-0.5">
+                `;
+                footerRemarks.appendChild(tdRemark);
+            });
+
+            const tdRemarksSpacer = document.createElement('td');
+            tdRemarksSpacer.className = "border-l border-r border-slate-300 bg-slate-100 text-[9px] text-slate-500 font-semibold py-2 px-1";
+            tdRemarksSpacer.innerText = "비고란";
+            footerRemarks.appendChild(tdRemarksSpacer);
+
+            const tdSanitySummary = document.createElement('td');
+            tdSanitySummary.className = "border-l border-slate-300 bg-slate-100 text-[9px] text-slate-400 font-medium py-2 px-1 text-center";
+            tdSanitySummary.innerText = "연동완료";
+            footerRemarks.appendChild(tdSanitySummary);
+        }
+
+        function setFocusCoordinates(row, col) {
+            activeFocusCoords = { row, col };
+        }
+
+        function triggerKeyboardNavigation(event, row, col) {
+            const maxRow = SIZES.length - 1;
+            const maxCol = state.tanks.length - 1;
+            let nextRow = row;
+            let nextCol = col;
+            let didMove = false;
+
+            if (event.key === 'ArrowUp') { nextRow = Math.max(0, row - 1); didMove = true; event.preventDefault(); }
+            else if (event.key === 'ArrowDown' || event.key === 'Enter') { nextRow = Math.min(maxRow, row + 1); didMove = true; event.preventDefault(); }
+            else if (event.key === 'ArrowLeft') { nextCol = Math.max(0, col - 1); didMove = true; event.preventDefault(); }
+            else if (event.key === 'ArrowRight') { nextCol = Math.min(maxCol, col + 1); didMove = true; event.preventDefault(); }
+
+            if (didMove) {
+                activeFocusCoords = { row: nextRow, col: nextCol };
+                event.target.blur();
+                
+                const nextInput = document.getElementById(`input-${nextRow}-${nextCol}`);
+                if (nextInput) {
+                    nextInput.focus();
+                    nextInput.select();
+                }
+            }
+        }
+
+        // ==========================================
+        // [수조별 통합 재고 현황 뷰] 처리 엔진 (Group by Tank Number)
+        // ==========================================
+        function getGroupedTanks() {
+            const groups = {};
+            state.tanks.forEach(tank => {
+                const numStr = tank.number || "미지정";
+                const numVal = parseInt(numStr.replace(/[^0-9]/g, '')) || 999;
+                
+                if (!groups[numStr]) {
+                    groups[numStr] = {
+                        number: numStr,
+                        numVal: numVal,
+                        tanks: [],
+                        totalBaskets: 0,
+                        basketsByColor: { black: 0, red: 0, blue: 0, yellow: 0 },
+                        basketsBySize: {},
+                        vessels: []
+                    };
+                    SIZES.forEach(s => groups[numStr].basketsBySize[s] = 0);
+                }
+                
+                groups[numStr].tanks.push(tank);
+                if (tank.vessel) {
+                    groups[numStr].vessels.push({
+                        tankId: tank.id,
+                        vessel: tank.vessel,
+                        date: tank.date,
+                        month: tank.month
+                    });
+                }
+            });
+
+            // 각 그룹별 연산 진행
+            Object.keys(groups).forEach(numStr => {
+                const group = groups[numStr];
+                
+                if (!state.tankStatuses) state.tankStatuses = {};
+                if (!state.tankStatuses[numStr]) state.tankStatuses[numStr] = "보관중";
+
+                group.tanks.forEach(tank => {
+                    SIZES.forEach(size => {
+                        const key = `${tank.id}_${size}`;
+                        const cell = state.cells[key];
+                        if (cell && cell.value) {
+                            const val = parseFloat(cell.value) || 0;
+                            group.totalBaskets += val;
+                            group.basketsBySize[size] += val;
+
+                            const color = cell.color || "black";
+                            group.basketsByColor[color] = (group.basketsByColor[color] || 0) + val;
+                        }
+                    });
+                });
+            });
+
+            return Object.values(groups).sort((a, b) => a.numVal - b.numVal);
+        }
+
+        function renderGroupedView() {
+            if (currentTab !== 'vessels') return;
+
+            const groupedTanks = getGroupedTanks();
+            const listContainer = document.getElementById('grouped-tank-list-container');
+            listContainer.innerHTML = '';
+
+            if (groupedTanks.length === 0) {
+                listContainer.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">등록된 수조가 없습니다.</p>`;
+                return;
+            }
+
+            // 현재 가용 활성화 수조 번호 유효성 검증
+            const activeGroupExists = groupedTanks.some(g => g.number === selectedGroupedTankNum);
+            if (!activeGroupExists && groupedTanks.length > 0) {
+                selectedGroupedTankNum = groupedTanks[0].number;
+            }
+
+            groupedTanks.forEach(group => {
+                const isActive = (group.number === selectedGroupedTankNum);
+                const activeClass = isActive ? 'ring-2 ring-indigo-600 bg-indigo-50/50 border-indigo-300' : 'hover:bg-slate-50 border-slate-200';
+                
+                const status = state.tankStatuses[group.number] || "보관중";
+                let statusColor = "bg-slate-100 text-slate-800 border-slate-300";
+                if (status === "보관중") statusColor = "bg-blue-100 text-blue-800 border-blue-200";
+                else if (status === "출하대기") statusColor = "bg-rose-100 text-rose-800 border-rose-200";
+                else if (status === "일부 출하") statusColor = "bg-amber-100 text-amber-800 border-amber-200";
+                else if (status === "검수완료") statusColor = "bg-emerald-100 text-emerald-800 border-emerald-200";
+
+                const card = document.createElement('div');
+                card.className = `p-3.5 rounded-xl border shadow-sm transition transform active:scale-95 cursor-pointer flex flex-col gap-2 ${activeClass}`;
+                card.onclick = () => selectGroupedTank(group.number);
+
+                card.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <span class="text-lg font-black text-slate-900">${group.number}호 수조 통합</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusColor}">${status}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-600 line-clamp-1">
+                        선박: ${group.vessels.map(v => `${v.vessel}(${v.month}월)`).join(', ') || '없음'}
+                    </div>
+                    <div class="flex justify-between items-center text-xs mt-1 pt-1.5 border-t border-slate-100">
+                        <span class="font-bold text-slate-700">${group.totalBaskets} 바구니</span>
+                        <span class="font-extrabold text-indigo-600">${formatWeight(group.totalBaskets)}</span>
+                    </div>
+                `;
+                listContainer.appendChild(card);
+            });
+
+            // 우측 수조 세부 모니터 제어판 렌더링
+            renderGroupedTankDetails();
+        }
+
+        function selectGroupedTank(tankNum) {
+            selectedGroupedTankNum = tankNum;
+            selectedGroupedActiveVesselId = ""; // 수조 변경 시 기본 첫번째 선박으로 기입 모드 초기화
+            renderGroupedView();
+        }
+
+        function renderGroupedTankDetails() {
+            const groupedTanks = getGroupedTanks();
+            const group = groupedTanks.find(g => g.number === selectedGroupedTankNum);
+
+            if (!group) {
+                document.getElementById('vessel-detail-tank-title').textContent = "선택된 수조 없음";
+                return;
+            }
+
+            // 1. 헤더 영역 채우기
+            document.getElementById('vessel-detail-tank-title').textContent = `${group.number}호 수조 통합 모니터링`;
+            
+            const status = state.tankStatuses[group.number] || "보관중";
+            const badge = document.getElementById('vessel-detail-status-badge');
+            badge.textContent = status;
+            
+            let statusColor = "bg-slate-100 text-slate-800 border-slate-300";
+            if (status === "보관중") statusColor = "bg-blue-100 text-blue-800 border-blue-200";
+            else if (status === "출하대기") statusColor = "bg-rose-100 text-rose-800 border-rose-200";
+            else if (status === "일부 출하") statusColor = "bg-amber-100 text-amber-800 border-amber-200";
+            else if (status === "검수완료") statusColor = "bg-emerald-100 text-emerald-800 border-emerald-200";
+            badge.className = `px-2.5 py-0.5 rounded-full text-xs font-bold border ${statusColor}`;
+
+            // 상태를 변경할 수 있는 셀렉터 추가 연동
+            badge.innerHTML = `
+                <select onchange="updateTankStatus('${group.number}', this.value)" class="bg-transparent border-none font-bold text-xs p-0 focus:ring-0 cursor-pointer">
+                    <option value="보관중" ${status === '보관중'?'selected':''}>보관중</option>
+                    <option value="출하대기" ${status === '출하대기'?'selected':''}>출하대기</option>
+                    <option value="일부 출하" ${status === '일부 출하'?'selected':''}>일부 출하</option>
+                    <option value="검수완료" ${status === '검수완료'?'selected':''}>검수완료</option>
+                </select>
+            `;
+
+            document.getElementById('vessel-detail-vessel-summary').textContent = `입고 선박 구성: ` + 
+                (group.vessels.map(v => `${v.vessel} (${v.month}/${v.date || '입고'})`).join(', ') || '등록 선박 없음');
+
+            // 2. 가상 3D 실시간 원통 게이지 스케일 구하기
+            const totalBaskets = group.totalBaskets;
+            document.getElementById('cylinder-total-baskets').textContent = `${totalBaskets} 바구니`;
+            document.getElementById('cylinder-total-weight').textContent = formatWeight(totalBaskets);
+
+            const container = document.getElementById('cylinder-layers-container');
+            const emptyMsg = document.getElementById('cylinder-empty-msg');
+            container.innerHTML = '';
+
+            if (totalBaskets === 0) {
+                emptyMsg.classList.remove('hidden');
+                container.style.height = '0%';
+            } else {
+                emptyMsg.classList.add('hidden');
+                
+                // 수위는 최대 500바구니 기준 비례 충진, 최소 25%는 차오르게 보정 디자인
+                const fillPercent = Math.min(100, Math.max(25, (totalBaskets / 500) * 100));
+                container.style.height = `${fillPercent}%`;
+
+                // 각 색상별 레이어 축조 (일반, 빨강, 파랑, 노랑)
+                const colorsOrder = [
+                    { name: "yellow", bg: "bg-gradient-to-r from-amber-400 to-amber-500", text: "text-amber-950", label: "노랑" },
+                    { name: "blue", bg: "bg-gradient-to-r from-blue-500 to-blue-600", text: "text-blue-100", label: "파랑" },
+                    { name: "red", bg: "bg-gradient-to-r from-rose-500 to-rose-600", text: "text-rose-100", label: "빨강" },
+                    { name: "black", bg: "bg-gradient-to-r from-slate-700 to-slate-800", text: "text-slate-100", label: "일반" }
+                ];
+
+                colorsOrder.forEach(col => {
+                    const baskets = group.basketsByColor[col.name] || 0;
+                    if (baskets > 0) {
+                        const segmentHeight = (baskets / totalBaskets) * 100;
+                        const div = document.createElement('div');
+                        div.className = `${col.bg} ${col.text} flex items-center justify-center text-[10px] font-black tracking-tight border-t border-white/20 transition-all duration-300 relative group`;
+                        div.style.height = `${segmentHeight}%`;
+                        div.innerHTML = `
+                            <span class="truncate px-0.5">${col.label}:${baskets}</span>
+                            <div class="absolute bottom-full mb-1 left-1/2 transform -translate-x-1/2 bg-slate-900 text-white text-[9px] py-1 px-1.5 rounded shadow-xl pointer-events-none opacity-0 group-hover:opacity-100 transition whitespace-nowrap z-50">
+                                ${col.label} 재고: ${baskets}바구니 (${formatWeight(baskets)})
+                            </div>
+                        `;
+                        container.appendChild(div);
+                    }
+                });
+            }
+
+            // 3. 선박 수정 셀렉터 구축
+            const selector = document.getElementById('grouped-vessel-selector');
+            selector.innerHTML = '';
+
+            if (group.vessels.length === 0) {
+                selector.innerHTML = `<option value="">선박이 존재하지 않습니다</option>`;
+                selectedGroupedActiveVesselId = "";
+            } else {
+                if (!selectedGroupedActiveVesselId) {
+                    selectedGroupedActiveVesselId = group.vessels[0].tankId;
+                }
+                group.vessels.forEach(v => {
+                    const isSel = (v.tankId === selectedGroupedActiveVesselId);
+                    selector.innerHTML += `<option value="${v.tankId}" ${isSel?'selected':''}>${v.vessel} (${v.month}/${v.date})</option>`;
+                });
+                selector.innerHTML += `<option value="ADD_NEW_VESSEL">➕ 새 입고 선박 직접 추가...</option>`;
+            }
+
+            // 4. 세부 규격별 편집판 테이블 빌드
+            const editorTbody = document.getElementById('grouped-editor-tbody');
+            editorTbody.innerHTML = '';
+
+            const activeVessel = state.tanks.find(t => t.id === selectedGroupedActiveVesselId);
+
+            SIZES.forEach(size => {
+                const totalBasketsForSize = group.basketsBySize[size] || 0;
+                let activeVesselValue = "";
+                let activeVesselColor = "black";
+
+                if (activeVessel) {
+                    const cellKey = `${activeVessel.id}_${size}`;
+                    if (state.cells[cellKey]) {
+                        activeVesselValue = state.cells[cellKey].value;
+                        activeVesselColor = state.cells[cellKey].color || "black";
+                    }
+                }
+
+                const tr = document.createElement('tr');
+                tr.className = "border-b border-slate-100 hover:bg-slate-50 h-11 transition";
+
+                // 규격셀
+                const tdSize = document.createElement('td');
+                tdSize.className = "font-black text-slate-800 bg-slate-50 text-xs";
+                tdSize.textContent = size;
+                tr.appendChild(tdSize);
+
+                // 수조 합계셀
+                const tdTotal = document.createElement('td');
+                tdTotal.className = "font-bold text-slate-900";
+                tdTotal.innerHTML = `
+                    <div>${totalBasketsForSize}</div>
+                    <div class="text-[9px] text-slate-400 font-medium">${formatWeight(totalBasketsForSize)}</div>
+                `;
+                tr.appendChild(tdTotal);
+
+                // 현재 편집 선박 바구니 기입 창
+                const tdInput = document.createElement('td');
+                tdInput.className = "p-1";
+                
+                let textColor = "text-slate-800";
+                if (activeVesselColor === "red") textColor = "text-rose-600 font-extrabold";
+                else if (activeVesselColor === "blue") textColor = "text-blue-600 font-extrabold";
+                else if (activeVesselColor === "yellow") textColor = "text-amber-500 font-extrabold";
+
+                tdInput.innerHTML = `
+                    <div class="flex flex-col items-center">
+                        <input type="number" 
+                            value="${activeVesselValue !== undefined ? activeVesselValue : ''}"
+                            placeholder="0"
+                            disabled="${!activeVessel}"
+                            onchange="updateGroupedCellStockValue('${size}', this.value)"
+                            class="w-20 text-center bg-slate-50 border border-slate-300 rounded p-1 text-xs font-bold focus:ring-1 focus:ring-indigo-500 focus:bg-white disabled:opacity-50 ${textColor}">
+                        <span class="text-[9px] font-medium text-slate-400 mt-0.5">${activeVesselValue ? formatWeight(parseFloat(activeVesselValue)) : '0 kg'}</span>
+                    </div>
+                `;
+                tr.appendChild(tdInput);
+
+                // 원터치 수량 조절 조작 패널
+                const tdButtons = document.createElement('td');
+                tdButtons.className = "p-1 flex items-center justify-center gap-1.5 h-11";
+
+                let btnColorClass = "text-slate-300";
+                if (activeVesselColor === "red") btnColorClass = "text-rose-600";
+                else if (activeVesselColor === "blue") btnColorClass = "text-blue-600";
+                else if (activeVesselColor === "yellow") btnColorClass = "text-amber-500";
+
+                tdButtons.innerHTML = `
+                    <button onclick="changeGroupedCellStockValue('${size}', -1)" ${!activeVessel?'disabled':''} class="bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 px-2.5 py-1 rounded-md font-bold text-[11px] transition">-1</button>
+                    <button onclick="changeGroupedCellStockValue('${size}', 1)" ${!activeVessel?'disabled':''} class="bg-indigo-50 hover:bg-indigo-100 disabled:opacity-50 text-indigo-700 px-2.5 py-1 rounded-md font-bold text-[11px] transition">+1</button>
+                    
+                    <!-- 색상 지정 스위치 -->
+                    <button onclick="cycleGroupedCellStockColor('${size}')" ${!activeVessel?'disabled':''} class="border border-slate-300 hover:bg-slate-50 rounded-md p-1 w-6 h-6 flex items-center justify-center transition shrink-0 ml-1.5" title="재고 성격(색상) 교체">
+                        <i class="fa-solid fa-circle ${btnColorClass} text-[10px]"></i>
+                    </button>
+                `;
+                tr.appendChild(tdButtons);
+
+                editorTbody.appendChild(tr);
+            });
+        }
+
+        // 수조별 상세 편집 - 선박 전환 분기
+        function switchGroupedActiveVessel(val) {
+            if (val === "ADD_NEW_VESSEL") {
+                addNewVesselToGroupedTank();
+            } else {
+                selectedGroupedActiveVesselId = val;
+                renderGroupedView();
+            }
+        }
+
+        // 선택 수조에 새 선박 인스턴스 투입
+        function addNewVesselToGroupedTank() {
+            const vName = prompt("이 수조에 새롭게 투입할 선박 이름을 입력하세요:", "대풍호");
+            if (!vName) {
+                renderGroupedView();
+                return;
+            }
+
+            const monthKey = prompt("입고 월을 입력하세요 (5, 6, 7 중 택일):", "7");
+            if (monthKey !== "5" && monthKey !== "6" && monthKey !== "7") {
+                showToastMessage("올바른 월(5, 6, 7)을 기입하셔야 전산에 기록됩니다.");
+                renderGroupedView();
+                return;
+            }
+
+            recordHistory();
+            const id = `tank-${monthKey}-${Date.now()}`;
+            
+            let colorGroup = 'indigo';
+            if (monthKey === '5') colorGroup = 'blue';
+            else if (monthKey === '6') colorGroup = 'emerald';
+
+            const today = new Date();
+            const dateStr = `${today.getMonth() + 1}/${today.getDate()}`;
+
+            const newVesselObj = {
+                id: id,
+                month: monthKey,
+                number: selectedGroupedTankNum, // 현재 선택 수조번호 상속
+                date: dateStr,
+                vessel: vName,
+                colorGroup: colorGroup
+            };
+
+            state.tanks.push(newVesselObj);
+            selectedGroupedActiveVesselId = id;
+            
+            saveState();
+            renderGroupedView();
+            showToastMessage(`수조 ${selectedGroupedTankNum}호에 [${vName}] 선박 입고가 신규 완료되었습니다!`);
+        }
+
+        // 수조 상태 수정 트리거링
+        function updateTankStatus(tankNum, status) {
+            recordHistory();
+            if (!state.tankStatuses) state.tankStatuses = {};
+            state.tankStatuses[tankNum] = status;
+            saveState();
+            renderGroupedView();
+            showToastMessage(`${tankNum}호 수조의 종합 상태가 [${status}]로 갱신되었습니다.`);
+        }
+
+        // 수량 텍스트 타이핑 변경 처리
+        function updateGroupedCellStockValue(size, value) {
+            if (!selectedGroupedActiveVesselId) return;
+            const key = `${selectedGroupedActiveVesselId}_${size}`;
+            recordHistory();
+
+            const current = state.cells[key] || { color: 'black' };
+            state.cells[key] = {
+                value: value === '' ? '' : (parseFloat(value) || 0),
+                color: current.color || "black"
+            };
+
+            saveState();
+            renderGroupedView();
+        }
+
+        // 버튼식 수량 컨트롤러 가공 연동
+        function changeGroupedCellStockValue(size, delta) {
+            if (!selectedGroupedActiveVesselId) return;
+            const key = `${selectedGroupedActiveVesselId}_${size}`;
+            recordHistory();
+
+            const current = state.cells[key] || { value: '', color: 'black' };
+            const curVal = parseFloat(current.value) || 0;
+            const newVal = Math.max(0, curVal + delta); // 음수 진입 차단
+
+            state.cells[key] = {
+                value: newVal === 0 && current.value === '' ? '' : newVal,
+                color: current.color || "black"
+            };
+
+            saveState();
+            renderGroupedView();
+        }
+
+        // 개별 수조 수정창에서의 4색 순환 토글러
+        function cycleGroupedCellStockColor(size) {
+            if (!selectedGroupedActiveVesselId) return;
+            const key = `${selectedGroupedActiveVesselId}_${size}`;
+            const currentCell = state.cells[key] || { value: '', color: 'black' };
+            const curColor = currentCell.color || 'black';
+
+            let nextColor = 'black';
+            if (curColor === 'black') nextColor = 'red';
+            else if (curColor === 'red') nextColor = 'blue';
+            else if (curColor === 'blue') nextColor = 'yellow';
+            else if (curColor === 'yellow') nextColor = 'black';
+
+            recordHistory();
+            state.cells[key] = {
+                value: currentCell.value,
+                color: nextColor
+            };
+
+            saveState();
+            renderGroupedView();
+        }
+
+        // ==========================================
+        // 수조 1개 단독 전표 출력 시스템 (A4 티켓 맞춤형)
+        // ==========================================
+        function printSingleTank() {
+            const groupedTanks = getGroupedTanks();
+            const group = groupedTanks.find(g => g.number === selectedGroupedTankNum);
+            if (!group) return;
+
+            const printWindow = window.open('', '_blank');
+            const status = state.tankStatuses[group.number] || "보관중";
+
+            let tableRowsHtml = "";
+            SIZES.forEach(size => {
+                const total = group.basketsBySize[size] || 0;
+                if (total > 0) {
+                    tableRowsHtml += `
+                        <tr style="border-bottom: 1px solid #ddd; height: 35px; text-align: center;">
+                            <td style="font-weight: bold; font-size: 14px;">${size}</td>
+                            <td style="font-weight: bold; font-size: 14px;">${total} 바구니</td>
+                            <td style="font-size: 13px; color: #555;">${formatWeight(total)}</td>
+                        </tr>
+                    `;
+                }
+            });
+
+            if (tableRowsHtml === "") {
+                tableRowsHtml = `<tr><td colspan="3" style="text-align: center; padding: 20px; color: #999;">현재 적재된 재고가 존재하지 않습니다.</td></tr>`;
+            }
+
+            printWindow.document.write(`
+                <html>
+                <head>
+                    <title>${group.number}호 수조 단독 전표</title>
+                    <style>
+                        body { font-family: 'Noto Sans KR', sans-serif; padding: 30px; color: #333; }
+                        .ticket { border: 2px solid #333; padding: 25px; border-radius: 12px; max-width: 500px; margin: 0 auto; }
+                        .header { text-align: center; border-bottom: 2px dashed #333; padding-bottom: 15px; margin-bottom: 20px; }
+                        .title { font-size: 22px; font-weight: 900; margin: 0; }
+                        .meta { display: flex; justify-content: space-between; font-size: 12px; color: #666; margin-top: 10px; }
+                        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+                        th { background-color: #f5f5f5; height: 35px; border-bottom: 2px solid #333; font-size: 12px; }
+                        .footer { margin-top: 25px; text-align: center; font-size: 11px; color: #999; border-top: 1px dashed #ccc; padding-top: 15px; }
+                    </style>
+                </head>
+                <body>
+                    <div class="ticket">
+                        <div class="header">
+                            <h1 class="title">수조 ${group.number}호 단독 전표</h1>
+                            <div class="meta">
+                                <div>상태: <strong>${status}</strong></div>
+                                <div>출력일: <strong>${formatDateKorean(state.date)}</strong></div>
+                            </div>
+                        </div>
+                        <p style="font-size: 12px; margin: 0 0 10px 0; color: #555;">
+                            <strong>입고 선박 리스트:</strong> ${group.vessels.map(v => `${v.vessel}(${v.month}월)`).join(', ') || '없음'}
+                        </p>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>규격</th>
+                                    <th>적재 바구니</th>
+                                    <th>중량 (kg)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${tableRowsHtml}
+                            </tbody>
+                            <tfoot>
+                                <tr style="background-color: #fcf8e3; font-weight: bold; height: 40px; text-align: center; border-top: 2px solid #333;">
+                                    <td>합계</td>
+                                    <td style="color: #d9534f;">${group.totalBaskets} 바구니</td>
+                                    <td>${formatWeight(group.totalBaskets)}</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                        <div class="footer">
+                            스마트 수조 통합 클라우드 관리 전산망인증본
+                        </div>
+                    </div>
+                    <script>
+                        window.onload = function() { window.print(); }
+                    <\/script>
+                </body>
+                </html>
+            `);
+            printWindow.document.close();
+        }
+
+        // ==========================================
+        // 공통 장부 조작 함수 군 (클라우드 파이프라인 대응)
+        // ==========================================
+        function updateGlobalDate(val) {
+            recordHistory();
+            state.date = val;
+            saveState();
+            renderUnifiedTable();
+        }
+
+        function updateTankField(tankId, field, value) {
+            const tank = state.tanks.find(t => t.id === tankId);
+            if (tank) {
+                recordHistory();
+                tank[field] = value;
+                saveState();
+                renderUnifiedTable();
+            }
+        }
+
+        function toggleColumnColorPalette(tankId, event) {
+            event.stopPropagation();
+            document.querySelectorAll('[id^="palette-"]').forEach(el => {
+                if (el.id !== `palette-${tankId}`) el.classList.add('hidden');
+            });
+            const palette = document.getElementById(`palette-${tankId}`);
+            if (palette) palette.classList.toggle('hidden');
+        }
+
+        function setColumnColor(tankId, color, event) {
+            if (event) event.stopPropagation();
+            recordHistory();
+            
+            SIZES.forEach(size => {
+                const key = `${tankId}_${size}`;
+                if (!state.cells[key]) {
+                    state.cells[key] = { value: '', color: color };
+                } else {
+                    state.cells[key].color = color;
+                }
+            });
+            
+            saveState();
+            renderUnifiedTable();
+            
+            let colorName = "일반(검정)";
+            if (color === 'red') colorName = "빨간색";
+            else if (color === 'blue') colorName = "파란색";
+            else if (color === 'yellow') colorName = "노란색";
+            
+            showToastMessage(`수조의 모든 규격 색상이 [${colorName}]으로 변환되었습니다.`);
+        }
+
+        window.addEventListener('click', function() {
+            document.querySelectorAll('[id^="palette-"]').forEach(el => el.classList.add('hidden'));
+        });
+
+        function updateCellStockValue(tankId, size, value) {
+            const key = `${tankId}_${size}`;
+            recordHistory();
+            const current = state.cells[key] || { color: 'black' };
+            
+            state.cells[key] = {
+                value: value === '' ? '' : (parseFloat(value) || 0),
+                color: current.color || "black"
+            };
+            saveState();
+            renderUnifiedTable();
+        }
+
+        function cycleCellStockColor(tankId, size) {
+            const key = `${tankId}_${size}`;
+            const currentCell = state.cells[key] || { value: '', color: 'black' };
+            const curColor = currentCell.color || 'black';
+
+            let nextColor = 'black';
+            if (curColor === 'black') nextColor = 'red';
+            else if (curColor === 'red') nextColor = 'blue';
+            else if (curColor === 'blue') nextColor = 'yellow';
+            else if (curColor === 'yellow') nextColor = 'black';
+
+            recordHistory();
+            if (state.cells[key]) {
+                state.cells[key].color = nextColor;
+            } else {
+                state.cells[key] = { value: '', color: nextColor };
+            }
+            saveState();
+            renderUnifiedTable();
+        }
+
+        function updateTankRemark(tankId, text) {
+            recordHistory();
+            state.remarks[tankId] = text;
+            saveState();
+        }
+
+        function addNewTankToMonth(monthKey) {
+            recordHistory();
+            const id = `tank-${monthKey}-${Date.now()}`;
+            let colorGroup = 'blue';
+            if (monthKey === '6') colorGroup = 'emerald';
+            else if (monthKey === '7') colorGroup = 'indigo';
+
+            const insertionIndex = state.tanks.reduce((lastIdx, t, idx) => {
+                return t.month === monthKey ? idx : lastIdx;
+            }, -1);
+
+            const newTankObj = {
+                id: id,
+                month: monthKey,
+                number: "",
+                date: "",
+                vessel: "",
+                colorGroup: colorGroup
+            };
+
+            if (insertionIndex === -1) {
+                state.tanks.push(newTankObj);
+            } else {
+                state.tanks.splice(insertionIndex + 1, 0, newTankObj);
+            }
+
+            saveState();
+            renderUnifiedTable();
+            showToastMessage(`${monthKey}월 영역에 새로운 빈 수조 슬롯을 개설했습니다.`);
+        }
+
+        // ==========================================
+        // 경보 모달 제어 시스템
+        // ==========================================
+        function openConfirmModal(type, targetId = null) {
+            const modal = document.getElementById('customModal');
+            const titleEl = document.getElementById('modalTitle');
+            const msgEl = document.getElementById('modalMessage');
+            const confirmBtn = document.getElementById('modalConfirmBtn');
+            const iconContainer = document.getElementById('modalIconContainer');
+
+            pendingAction = type;
+            pendingArgs = targetId;
+
+            if (type === 'delete') {
+                titleEl.textContent = "수조 삭제 확인";
+                msgEl.textContent = "선택하신 수조와 연동된 실재고 및 비고 데이터가 즉시 완전 삭제됩니다. 계속하시겠습니까?";
+                confirmBtn.className = "px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg transition";
+                iconContainer.className = "flex items-center gap-3 text-rose-600 mb-3";
+                iconContainer.innerHTML = '<i class="fa-solid fa-trash-can text-2xl"></i><h3 class="text-lg font-bold text-slate-900">수조 삭제 확인</h3>';
+            } else if (type === 'reset') {
+                titleEl.textContent = "원본 초기화 확인";
+                msgEl.textContent = "모든 작업 데이터를 삭제하고 최초 4색 이미지(1·2·3.png) 원형의 깨끗한 데이터 상태로 전산 장부를 초기화합니다.";
+                confirmBtn.className = "px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg transition";
+                iconContainer.className = "flex items-center gap-3 text-amber-600 mb-3";
+                iconContainer.innerHTML = '<i class="fa-solid fa-rotate-left text-2xl"></i><h3 class="text-lg font-bold text-slate-900">시스템 초기화</h3>';
+            }
+
+            confirmBtn.onclick = executePendingAction;
+            modal.classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('customModal').classList.add('hidden');
+            pendingAction = null;
+            pendingArgs = null;
+        }
+
+        function executePendingAction() {
+            if (pendingAction === 'delete') {
+                const tankId = pendingArgs;
+                if (state.tanks.length <= 1) {
+                    closeModal();
+                    showToastMessage("작업 규정 유지 상 최소 하나 이상의 수조는 표에 존치해야 합니다.");
+                    return;
+                }
+                recordHistory();
+                state.tanks = state.tanks.filter(t => t.id !== tankId);
+                Object.keys(state.cells).forEach(k => {
+                    if (k.startsWith(`${tankId}_`)) delete state.cells[k];
+                });
+                delete state.remarks[tankId];
+                saveState();
+                renderUnifiedTable();
+                showToastMessage("해당 수조가 영구 철거되었습니다.");
+            } else if (pendingAction === 'reset') {
+                recordHistory();
+                state = JSON.parse(JSON.stringify(ORIGINAL_MASTER_DATA));
+                saveState();
+                renderUnifiedTable();
+                renderGroupedView();
+                showToastMessage("시스템이 최초 설정 상태로 성공적으로 귀환되었습니다.");
+            }
+            closeModal();
+        }
+
+        // CSV 파일 저장 연동
+        function exportAllToCSV() {
+            let csv = "\ufeff"; 
+            csv += `문서명,${state.title}\n`;
+            csv += `기준일자,${state.date}\n\n`;
+
+            let r1 = "월 구분,";
+            let r2 = "수조 번호,";
+            let r3 = "입고 날짜,";
+            let r4 = "선박 이름,";
+
+            state.tanks.forEach(t => {
+                r1 += `${t.month}월,`;
+                r2 += `${t.number || ''}번,`;
+                r3 += `${t.date || ''},`;
+                r4 += `${t.vessel || ''},`;
+            });
+
+            r1 += "합산 바구니수,환산 중량,검정,빨강,파랑,노랑\n";
+            r2 += ",,,,,,\n";
+            r3 += ",,,,,,\n";
+            r4 += ",,,,,,\n";
+
+            csv += r1 + r2 + r3 + r4;
+
+            SIZES.forEach(size => {
+                let rowStr = `${size},`;
+                let rowSum = 0;
+                let blackSum = 0, redSum = 0, blueSum = 0, yellowSum = 0;
+
+                state.tanks.forEach(tank => {
+                    const key = `${tank.id}_${size}`;
+                    const cell = state.cells[key];
+                    if (cell && cell.value) {
+                        const val = parseFloat(cell.value) || 0;
+                        const col = cell.color || "black";
+                        
+                        let tag = '';
+                        if (col === 'red') { tag = '(빨강)'; redSum += val; }
+                        else if (col === 'blue') { tag = '(파랑)'; blueSum += val; }
+                        else if (col === 'yellow') { tag = '(노랑)'; yellowSum += val; }
+                        else { blackSum += val; }
+
+                        rowStr += `${val}${tag},`;
+                        rowSum += val;
+                    } else {
+                        rowStr += ",";
+                    }
+                });
+
+                rowStr += `${rowSum},${formatWeight(rowSum)},${blackSum},${redSum},${blueSum},${yellowSum}\n`;
+                csv += rowStr;
+            });
+
+            let sumRow = "세로 합계,";
+            let total = 0;
+            state.tanks.forEach(tank => {
+                let colSum = 0;
+                SIZES.forEach(size => {
+                    const key = `${tank.id}_${size}`;
+                    const cell = state.cells[key];
+                    if (cell && cell.value) colSum += parseFloat(cell.value) || 0;
+                });
+                sumRow += `${colSum},`;
+                total += colSum;
+            });
+            sumRow += `${total},${formatWeight(total)},,,,\n`;
+            csv += sumRow;
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", `수조_4색_실시간재고_대시보드_${state.date}.csv`);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToastMessage("실시간 4색 정보가 내장된 대용량 CSV 파일 다운로드가 완료되었습니다.");
+        }
+
+        // 토스트 출력 유틸리티
+        function showToastMessage(msg) {
+            const prevToast = document.querySelector('.toast-container');
+            if (prevToast) prevToast.remove();
+
+            const toast = document.createElement('div');
+            toast.className = 'toast-container fixed bottom-5 right-5 bg-slate-900 text-white px-5 py-3 rounded-xl text-sm font-bold shadow-2xl transition transform translate-y-20 z-50 no-print flex items-center gap-2.5 border border-slate-700/50';
+            toast.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-400 text-lg"></i> ${msg}`;
+            document.body.appendChild(toast);
+            
+            setTimeout(() => { toast.classList.remove('translate-y-20'); }, 50);
+            setTimeout(() => {
+                toast.classList.add('translate-y-20');
+                setTimeout(() => toast.remove(), 400);
+            }, 2600);
+        }
+
+        // 전역 모듈 스코프 바인딩 처리
+        window.switchTab = switchTab;
+        window.selectGroupedTank = selectGroupedTank;
+        window.updateTankStatus = updateTankStatus;
+        window.addNewVesselToGroupedTank = addNewVesselToGroupedTank;
+        window.updateGroupedCellStockValue = updateGroupedCellStockValue;
+        window.changeGroupedCellStockValue = changeGroupedCellStockValue;
+        window.cycleGroupedCellStockColor = cycleGroupedCellStockColor;
+        window.printSingleTank = printSingleTank;
+        window.switchGroupedActiveVessel = switchGroupedActiveVessel;
+        window.undo = undo;
+        window.redo = redo;
+        window.forceManualSave = forceManualSave;
+        window.exportBackupJSON = exportBackupJSON;
+        window.triggerImportJSON = triggerImportJSON;
+        window.importBackupJSON = importBackupJSON;
+        window.exportAllToCSV = exportAllToCSV;
+        window.openConfirmModal = openConfirmModal;
+        window.closeModal = closeModal;
+        window.executePendingAction = executePendingAction;
+        window.handleVesselSearch = handleVesselSearch;
+        window.updateGlobalDate = updateGlobalDate;
+        window.updateTankField = updateTankField;
+        window.toggleColumnColorPalette = toggleColumnColorPalette;
+        window.setColumnColor = setColumnColor;
+        window.updateCellStockValue = updateCellStockValue;
+        window.cycleCellStockColor = cycleCellStockColor;
+        window.updateTankRemark = updateTankRemark;
+        window.addNewTankToMonth = addNewTankToMonth;
+        window.setFocusCoordinates = setFocusCoordinates;
+        window.triggerKeyboardNavigation = triggerKeyboardNavigation;
+
+        window.onload = function() {
+            loadSavedState();
+            renderUnifiedTable();
+        }
+    </script>
+</body>
+</html>
